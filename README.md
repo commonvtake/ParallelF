@@ -6,9 +6,9 @@ ParallelF is a self-hosted platform that will combine a miniature cloud, a WireG
 
 [![ci](https://github.com/commonvtake/ParallelF/actions/workflows/ci.yml/badge.svg)](https://github.com/commonvtake/ParallelF/actions/workflows/ci.yml)
 
-## Status: Phase 3, ParallelF VPN
+## Status: Phase 4, ParallelF NetGuard
 
-The platform foundation, ParallelF Cloud and ParallelF VPN are in place. The remaining subsystems are not built yet, and the dashboard says so on each of their pages.
+The platform foundation, ParallelF Cloud, ParallelF VPN and ParallelF NetGuard are in place. The remaining subsystems are not built yet, and the dashboard says so on each of their pages.
 
 | Area | State |
 |---|---|
@@ -18,8 +18,9 @@ The platform foundation, ParallelF Cloud and ParallelF VPN are in place. The rem
 | `pf-aid` (Python/FastAPI): service foundation with an authenticated capability listing | Working (no AI features) |
 | ParallelF Cloud: KVM VMs and Docker containers on a registered host, scheduling, quotas, NAT/isolated/lab networks, metrics, audit log ([guide](docs/cloud.md)) | Working on one host |
 | ParallelF VPN: WireGuard enrolment with device-side keys, step-up activation that expires in the kernel, default-deny policies, sub-second revocation ([guide](docs/vpn.md)) | Working on one gateway |
-| Dashboard: Overview, Cloud, VPN, and Settings | Working |
-| Dashboard: Network Monitoring, Security Lab, AI Investigator | Not implemented; labelled as such |
+| ParallelF NetGuard: Suricata on the VPN interface and Cloud bridges only, attribution to workloads and VPN devices, five detectors, alert triage, incidents with append-only evidence, signed discovery scopes ([guide](docs/netguard.md)) | Working on one sensor host |
+| Dashboard: Overview, Cloud, VPN, Network Monitoring and Settings | Working |
+| Dashboard: Security Lab, AI Investigator | Not implemented; labelled as such |
 | Event bus (NATS JetStream), MFA policy, platform-wide audit log, observability stack | Not implemented; see the [roadmap](docs/architecture/10-roadmap-and-acceptance-criteria.md) |
 
 ## What runs locally
@@ -33,14 +34,17 @@ flowchart LR
     G --> C["pf-core<br/>Go"]
     G --> CL["pf-cloudd<br/>Go"]
     G --> A["pf-aid<br/>Python / FastAPI"]
-    C --> P[("PostgreSQL<br/>schemas core, cloud, vpn")]
+    C --> P[("PostgreSQL<br/>schemas core, cloud, vpn, netguard")]
     G --> VP["pf-vpnd<br/>Go"]
     CL --> P
     VP --> P
+    G --> NG["pf-netguardd<br/>Go"]
+    NG --> P
     N["pf-node-agent<br/>on the compute host"] -->|"desired-state sync"| CL
     N --> V["libvirt / KVM, Docker"]
     WA["pf-wg-agent<br/>on the gateway host"] -->|"long-poll sync"| VP
     WA --> WG["WireGuard, nftables"]
+    NS["pf-ng-sensor<br/>Suricata on wg-pf0, pfbr-*"] -->|"event batches"| NG
     G -. "signing keys (JWKS)" .-> K
     C -. "signing keys (JWKS)" .-> K
     A -. "signing keys (JWKS)" .-> K
@@ -75,6 +79,14 @@ make wg-agent-install   # the gateway agent under systemd (sudo)
 make verify-vpn         # enrol a device, connect, activate, revoke
 ```
 
+To monitor those networks, add the sensor ([NetGuard guide](docs/netguard.md)):
+
+```sh
+make ng-sensor-setup    # Suricata; disables the distribution's own Suricata service (sudo, once)
+make ng-sensor-install  # the sensor under systemd (sudo)
+make verify-netguard    # IDS canaries, port scan, DNS anomaly, attribution, incident, signed scope
+```
+
 Then open <http://localhost:3000> and sign in as `owner` (full access) or `viewer` (read-only). Their generated passwords are `PF_DEV_OWNER_PASSWORD` and `PF_DEV_VIEWER_PASSWORD` in `.env`.
 
 | URL | What |
@@ -85,7 +97,7 @@ Then open <http://localhost:3000> and sign in as `owner` (full access) or `viewe
 
 `make down` stops the stack and keeps its data; `make clean` also deletes the data. `make help` lists every task.
 
-The first `make up` downloads base images and builds six images, which takes several minutes. All ports are published on `127.0.0.1` only.
+The first `make up` downloads base images and builds seven images, which takes several minutes. All ports are published on `127.0.0.1` only.
 
 ## Repository layout
 
@@ -99,6 +111,8 @@ The first `make up` downloads base images and builds six images, which takes sev
 | `services/node-agent/` | `pf-node-agent` (Go, standard library only): runs on compute hosts, drives libvirt and Docker |
 | `services/vpn/` | `pf-vpnd` (Go): devices, activations, policies, gateway sync, store and migrations |
 | `services/vpn-agent/` | `pf-wg-agent` (Go, standard library only): runs on the gateway, drives WireGuard and nftables |
+| `services/netguard/` | `pf-netguardd` (Go): ingest, attribution, detectors, alerts, incidents, evidence, scopes, store and migrations |
+| `services/netguard-sensor/` | `pf-ng-sensor` (Go, standard library only): supervises Suricata, ships EVE events, runs signed discovery scopes |
 | `services/gateway/` | `pf-gateway` (Go) |
 | `services/ai/` | `pf-aid` (Python, FastAPI) |
 | `python/pf_common/` | Shared Python package: settings, logging, authentication, FastAPI application factory |

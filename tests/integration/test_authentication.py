@@ -83,6 +83,7 @@ def test_viewer_profile_has_read_permissions_only(
     assert me["permissions"] == [
         "cloud.resources.read",
         "core.projects.read",
+        "network.resources.read",
         "system.status.read",
         "vpn.resources.read",
     ]
