@@ -82,7 +82,7 @@ services:
 
   # Applies pf-core's schema migrations with the schema-owner role, then exits.
   migrate-core:
-    image: migrate/migrate:v4.18.3
+    image: migrate/migrate:v4.20.1
     restart: "no"
     depends_on:
       db-init:
@@ -99,7 +99,7 @@ services:
 
   # Applies pf-cloudd's schema migrations (schema, then the seed catalogue).
   migrate-cloud:
-    image: migrate/migrate:v4.18.3
+    image: migrate/migrate:v4.20.1
     restart: "no"
     depends_on:
       db-init:
@@ -116,7 +116,7 @@ services:
 
   # Applies pf-vpnd's schema migrations.
   migrate-vpn:
-    image: migrate/migrate:v4.18.3
+    image: migrate/migrate:v4.20.1
     restart: "no"
     depends_on:
       db-init:
@@ -133,7 +133,7 @@ services:
 
   # Applies pf-netguardd's schema migrations.
   migrate-netguard:
-    image: migrate/migrate:v4.18.3
+    image: migrate/migrate:v4.20.1
     restart: "no"
     depends_on:
       db-init:
@@ -150,7 +150,7 @@ services:
 
   # Applies pf-labd's schema migrations.
   migrate-lab:
-    image: migrate/migrate:v4.18.3
+    image: migrate/migrate:v4.20.1
     restart: "no"
     depends_on:
       db-init:
@@ -167,7 +167,7 @@ services:
 
   # Applies pf-aid's schema migrations.
   migrate-ai:
-    image: migrate/migrate:v4.18.3
+    image: migrate/migrate:v4.20.1
     restart: "no"
     depends_on:
       db-init:
