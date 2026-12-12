@@ -519,6 +519,11 @@ jobs:
           PF_REQUIRE_CLOUD_NODE: "1"
         run: make test-e2e
 
+      # Not a test: pictures of the running platform for the README.
+      - name: Dashboard screenshots
+        continue-on-error: true
+        run: make screenshots SHOT_DIR="$RUNNER_TEMP/screenshots" SHOTS="dashboard screenshots"
+
       # Threat model #24, with every service, agent and VM bridge up.
       - name: No unexpected wildcard listeners
         if: ${{ !cancelled() }} # independent of the test results above
@@ -537,6 +542,17 @@ jobs:
         run: |
           make obs-up || { docker compose --env-file .env -f deploy/compose/compose.yaml --profile obs logs --tail 60 prometheus grafana; exit 1; }
           make verify-obs
+
+      - name: Grafana screenshot
+        continue-on-error: true
+        run: make screenshots SHOT_DIR="$RUNNER_TEMP/screenshots" SHOTS=grafana
+
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: screenshots
+          path: ${{ runner.temp }}/screenshots
+          if-no-files-found: ignore
 
       # Destructive, so after everything else: back up, delete the database
       # volume, restore, and check that nothing was lost.
