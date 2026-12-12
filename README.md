@@ -6,9 +6,9 @@ ParallelF is a self-hosted platform that will combine a miniature cloud, a WireG
 
 [![ci](https://github.com/commonvtake/ParallelF/actions/workflows/ci.yml/badge.svg)](https://github.com/commonvtake/ParallelF/actions/workflows/ci.yml)
 
-## Status: Phase 6, AI Investigator
+## Status: Phase 7, deployment and DevOps
 
-The platform foundation, ParallelF Cloud, ParallelF VPN, ParallelF NetGuard, the Security Lab and the AI Investigator are in place.
+The platform foundation, ParallelF Cloud, ParallelF VPN, ParallelF NetGuard, the Security Lab and the AI Investigator are in place, with metrics and alerting, encrypted backups with a tested restore, a Helm chart for single-node k3s, and Terraform for an AWS demo.
 
 | Area | State |
 |---|---|
@@ -21,7 +21,12 @@ The platform foundation, ParallelF Cloud, ParallelF VPN, ParallelF NetGuard, the
 | ParallelF NetGuard: Suricata on the VPN interface and Cloud bridges only, attribution to workloads and VPN devices, five detectors, alert triage, incidents with append-only evidence, signed discovery scopes ([guide](docs/netguard.md)) | Working on one sensor host |
 | Security Lab: disposable environments that are READY only once the sensor has seen their egress attempts fail, five educational C targets with a mitigation matrix, experiments and findings carried to verified ([guide](docs/lab.md)) | Working; one profile (`isolated-vm`), Unity target deferred |
 | Dashboard: Overview, Cloud, VPN, Network Monitoring, Security Lab, AI Investigator and Settings | Working |
-| Event bus (NATS JetStream), MFA policy, platform-wide audit log, observability stack | Not implemented; see the [roadmap](docs/architecture/10-roadmap-and-acceptance-criteria.md) |
+| Observability: Prometheus metrics from every service, seven unit-tested alert rules, Grafana dashboards as code ([guide](docs/deployment.md#observability)) | Working (`make obs-up`) |
+| Backups: per-schema `pg_dump` encrypted with age, verified restore, destructive restore drill in CI ([runbook](docs/runbooks/restore.md)) | Working |
+| Helm chart for k3s (lab-prod): Pod Security `restricted`, default-deny NetworkPolicies, backup CronJob; installed on a real k3s in CI ([guide](docs/deployment.md#kubernetes-the-helm-chart-lab-prod)) | Working on one node |
+| AWS demo (Terraform): WireGuard-only security group, SSM instead of SSH, no NAT gateway, budget alarms ([guide](docs/deployment.md#aws-demo-terraform)) | Validated and scanned in CI; not yet applied |
+| Release pipeline: multi-arch images to GHCR with SBOM, scan, cosign signature; Helm chart as OCI artifact | Written; runs on the first version tag |
+| Event bus (NATS JetStream), MFA policy, platform-wide audit log | Not implemented; see the [roadmap](docs/architecture/10-roadmap-and-acceptance-criteria.md) |
 
 ## What runs locally
 
@@ -106,6 +111,15 @@ And the AI Investigator can investigate the incident `verify-netguard` left behi
 make verify-ai          # a validated, fully cited report, approved onto the incident
 ```
 
+Operations ([deployment guide](docs/deployment.md)):
+
+```sh
+make obs-up && make verify-obs   # Prometheus :9090, Grafana :3001; ServiceDown fires when pf-cloudd stops
+make backup                      # age-encrypted dump of every schema (make backup-key first)
+make restore-drill               # DESTRUCTIVE: delete the database volume, restore, prove nothing was lost
+make deploy-labprod              # the Helm chart on a single-node k3s
+```
+
 Then open <http://localhost:3000> and sign in as `owner` (full access) or `viewer` (read-only). Their generated passwords are `PF_DEV_OWNER_PASSWORD` and `PF_DEV_VIEWER_PASSWORD` in `.env`.
 
 | URL | What |
@@ -138,7 +152,7 @@ The first `make up` downloads base images and builds eight images, which takes s
 | `services/ai/` | `pf-aid` (Python, FastAPI): tool layer, engines, citation validator, store and migrations |
 | `python/pf_common/` | Shared Python package: settings, logging, authentication, FastAPI application factory |
 | `web/dashboard/` | Dashboard (Next.js, React, TypeScript) and its Playwright tests |
-| `deploy/` | Compose stack, Dockerfile for Go services, PostgreSQL roles, Keycloak realm, the agent's systemd unit |
+| `deploy/` | Compose stack, Dockerfiles, PostgreSQL roles, Keycloak realm, systemd units, observability (Prometheus rules, Grafana), Helm chart, Terraform, AppArmor profile |
 | `tests/integration/` | API tests that run against the live stack |
 | `scripts/dev/` | Environment generation, readiness wait, token and smoke-test scripts |
 | `docs/` | [Developer guide](docs/dev-setup.md), [architecture](docs/architecture/README.md), [decision records](docs/adr/README.md) |

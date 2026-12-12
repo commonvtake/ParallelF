@@ -56,9 +56,16 @@ scripts/dev/verify.sh
 
 echo "== NetworkPolicy"
 probe() { # name, labels -> 0 when PostgreSQL accepts a connection from such a pod
-  kubectl -n $NS run "$1" --rm -i --restart=Never --image=postgres:17-alpine --labels="$2" --quiet \
-    --overrides='{"spec":{"securityContext":{"runAsNonRoot":true,"runAsUser":70,"seccompProfile":{"type":"RuntimeDefault"}},"containers":[{"name":"'"$1"'","image":"postgres:17-alpine","command":["pg_isready","-h","postgres","-t","5"],"securityContext":{"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]}}}]}}' \
-    >/dev/null 2>&1
+  kubectl -n $NS run "$1" --restart=Never --image=postgres:17-alpine --labels="$2" \
+    --overrides='{"spec":{"securityContext":{"runAsNonRoot":true,"runAsUser":70,"seccompProfile":{"type":"RuntimeDefault"}},"containers":[{"name":"'"$1"'","image":"postgres:17-alpine","command":["pg_isready","-h","postgres","-t","5"],"securityContext":{"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]}}}]}}' >/dev/null
+  for _ in $(seq 60); do
+    phase=$(kubectl -n $NS get pod "$1" -o jsonpath='{.status.phase}')
+    case "$phase" in Succeeded|Failed) break ;; esac
+    sleep 1
+  done
+  echo "    $1 ($2): $phase: $(kubectl -n $NS logs "$1" 2>&1 | tail -1)"
+  kubectl -n $NS delete pod "$1" --wait=false >/dev/null
+  [ "$phase" = Succeeded ]
 }
 if probe np-denied app=debug; then fail "an unlabelled pod reached PostgreSQL"; fi
 probe np-allowed "app=debug,parallelf.io/postgres-client=true" || fail "a labelled pod could not reach PostgreSQL"
