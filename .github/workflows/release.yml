@@ -1,5 +1,5 @@
 # Release: multi-architecture images to GHCR, scanned, signed and attested,
-# and the Helm chart as an OCI artifact, for a version tag (v0.7.0).
+# and the Helm chart as an OCI artifact, for a version tag (v1.0.0).
 #
 # Images:  ghcr.io/<owner>/parallelf/<name>:<version>   (linux/amd64, linux/arm64)
 # Chart:   oci://ghcr.io/<owner>/charts/parallelf --version <version>

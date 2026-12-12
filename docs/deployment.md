@@ -191,7 +191,7 @@ Pushing a tag `vX.Y.Z` runs `.github/workflows/release.yml`:
 The PR pipeline builds the same images for amd64 and scans them (job *Kubernetes*). Publishing, signing and the arm64 build happen only on a tag.
 
 ```sh
-cosign verify ghcr.io/commonvtake/parallelf/gateway:0.7.0 \
+cosign verify ghcr.io/commonvtake/parallelf/gateway:1.0.0 \
   --certificate-identity-regexp '^https://github.com/commonvtake/ParallelF/' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
