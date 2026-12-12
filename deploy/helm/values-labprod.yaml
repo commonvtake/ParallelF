@@ -15,3 +15,5 @@ expose:
 backup:
   enabled: true
   recipient: ""  # age1... from `make backup-key`
+postgres:
+  appArmorProfile: parallelf-default   # loaded by make k8s-apparmor

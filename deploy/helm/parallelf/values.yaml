@@ -23,6 +23,10 @@ postgres:
   image: postgres:17-alpine
   storage: 5Gi
   storageClass: ""          # k3s: local-path (the default class)
+  # A Localhost AppArmor profile loaded on the node (make k8s-apparmor), or
+  # "" for the runtime default. Ubuntu 24.04 + k3s needs "parallelf-default":
+  # its default profile stops PostgreSQL's processes signalling each other.
+  appArmorProfile: ""
 
 keycloak:
   image: quay.io/keycloak/keycloak:26.4

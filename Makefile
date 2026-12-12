@@ -208,6 +208,10 @@ helm-files: ## Copy migrations, the realm and the db-init script into the chart 
 	@cp deploy/keycloak/realm/parallelf-realm.json $(HELM_FILES)/realm/
 	@echo "chart files refreshed in $(HELM_FILES)"
 
+.PHONY: k8s-apparmor
+k8s-apparmor: ## Load the parallelf-default AppArmor profile on this node (PostgreSQL needs it on Ubuntu 24.04 + k3s)
+	sudo apparmor_parser -r -W deploy/apparmor/parallelf-default
+
 .PHONY: k8s-namespace
 k8s-namespace: ## Create the namespace with Pod Security "restricted" enforced
 	kubectl create namespace $(K8S_NS) --dry-run=client -o yaml | kubectl apply -f -
@@ -218,7 +222,7 @@ k8s-secret: ## Create or update the Secret parallelf-env from .env
 	kubectl -n $(K8S_NS) create secret generic parallelf-env --from-env-file=.env --dry-run=client -o yaml | kubectl apply -f -
 
 .PHONY: deploy-labprod
-deploy-labprod: helm-files k8s-namespace k8s-secret ## Install or upgrade the chart (VALUES=deploy/helm/values-labprod.yaml) and wait until ready
+deploy-labprod: helm-files k8s-apparmor k8s-namespace k8s-secret ## Install or upgrade the chart (VALUES=deploy/helm/values-labprod.yaml) and wait until ready
 	helm upgrade --install parallelf deploy/helm/parallelf -n $(K8S_NS) -f $(or $(VALUES),deploy/helm/values-labprod.yaml)
 	scripts/ops/k8s-wait.sh $(K8S_NS) 600
 

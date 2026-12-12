@@ -7,3 +7,5 @@ image:
 publicUrls:
   dashboard: http://localhost:3000
   keycloak: http://localhost:8080
+postgres:
+  appArmorProfile: parallelf-default   # loaded by make k8s-apparmor

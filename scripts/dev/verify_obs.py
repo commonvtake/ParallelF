@@ -108,12 +108,19 @@ def main() -> None:
         lambda: {r["metric"]["service"] for r in query(expr)} >= {"gateway", "core", "ai"},
         60,
     )
-    p95 = query(
-        "histogram_quantile(0.95, sum by (le) (rate(pf_http_request_duration_seconds_bucket"
-        '{service="gateway",route="/api/v1/core/me"}[5m])))'
-    )
-    if not p95 or p95[0]["value"][1] in ("NaN", ""):
-        v.fail("no latency histogram for the gateway")
+    # A rate needs two scrapes that differ: keep the traffic going until one lands.
+    p95: list[dict[str, Any]] = []
+
+    def latency() -> bool:
+        nonlocal p95
+        v.expect("GET", "/api/v1/core/me", 200)
+        p95 = query(
+            "histogram_quantile(0.95, sum by (le) (rate(pf_http_request_duration_seconds_bucket"
+            '{service="gateway",route="/api/v1/core/me"}[1m])))'
+        )
+        return bool(p95) and p95[0]["value"][1] not in ("NaN", "")
+
+    wait("a gateway latency histogram", latency, 90, 2)
     v.ok(
         f"request counters from gateway, core and ai; gateway p95 for /api/v1/core/me "
         f"{float(p95[0]['value'][1]) * 1000:.0f} ms"

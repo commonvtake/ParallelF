@@ -33,6 +33,11 @@ spec:
       automountServiceAccountToken: false
       securityContext:
         {{- include "pf.podSecurity" 70 | nindent 8 }}
+        {{- with .Values.postgres.appArmorProfile }}
+        appArmorProfile:
+          type: Localhost
+          localhostProfile: {{ . }}
+        {{- end }}
       containers:
         - name: postgres
           image: {{ .Values.postgres.image }}

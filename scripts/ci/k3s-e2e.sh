@@ -27,7 +27,7 @@ pass "9 images built and imported into k3s"
 echo "== Install"
 make helm-files >/dev/null
 helm lint deploy/helm/parallelf -f deploy/helm/values-ci.yaml --set backup.recipient=age1placeholder >/dev/null
-make k8s-namespace k8s-secret K8S_NS=$NS >/dev/null
+make k8s-apparmor k8s-namespace k8s-secret K8S_NS=$NS >/dev/null
 key=$(mktemp -d)/backup.agekey
 age-keygen -o "$key" 2>/dev/null
 recipient=$(age-keygen -y "$key")
