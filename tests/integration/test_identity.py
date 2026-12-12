@@ -1,6 +1,6 @@
 """Identity-provider hardening (threat model #1 and #3).
 
-#1 Brute force: after five wrong passwords Keycloak locks the account
+#1 Brute force: the fifth wrong password (not the fourth) locks the account
 temporarily, and even the right password is refused until the wait ends.
 A throwaway user is created through the admin API for this, so the
 development users are never locked.
@@ -13,7 +13,9 @@ from __future__ import annotations
 
 import os
 import secrets
+import time
 from collections.abc import Iterator
+from typing import Any
 
 import httpx
 import pytest
@@ -89,13 +91,21 @@ def test_repeated_wrong_passwords_lock_the_account(
     username, password, user_id = throwaway_user
     assert password_grant(username, password).status_code == 200
 
-    for _ in range(FAILURE_FACTOR):
-        assert password_grant(username, "wrong-" + password).status_code == 401
+    def lockout() -> dict[str, Any]:
+        status = admin.get(f"{ADMIN}/attack-detection/brute-force/users/{user_id}")
+        assert status.status_code == 200, status.text
+        return dict(status.json())
 
-    status = admin.get(f"{ADMIN}/attack-detection/brute-force/users/{user_id}")
-    assert status.status_code == 200, status.text
-    assert status.json()["disabled"] is True
-    assert status.json()["numFailures"] >= FAILURE_FACTOR
+    # Spaced over a second apart, so Keycloak's separate quick-login check
+    # (failures within 1 s lock at once) does not mask the failure count.
+    for attempt in range(1, FAILURE_FACTOR + 1):
+        time.sleep(1.2)
+        assert password_grant(username, "wrong-" + password).status_code == 401
+        if attempt < FAILURE_FACTOR:
+            assert lockout()["disabled"] is False, f"locked after only {attempt} failures"
+    status = lockout()
+    assert status["disabled"] is True
+    assert status["numFailures"] == FAILURE_FACTOR
 
     # Locked: the right password no longer yields a token.
     locked = password_grant(username, password)

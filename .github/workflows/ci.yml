@@ -521,12 +521,15 @@ jobs:
 
       # Threat model #24, with every service, agent and VM bridge up.
       - name: No unexpected wildcard listeners
+        if: ${{ !cancelled() }} # independent of the test results above
         run: sudo python3 scripts/ci/check_listeners.py
 
       - name: Load test (make load-test, 50 rps for 60 s, p95 < 300 ms)
+        if: ${{ !cancelled() }} # independent of the test results above
         run: make load-test
 
       - name: Chaos (make chaos)
+        if: ${{ !cancelled() }} # independent of the test results above
         run: make chaos
 
       # Last: it stops pf-cloudd to prove the ServiceDown alert fires.

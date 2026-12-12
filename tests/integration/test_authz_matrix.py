@@ -60,7 +60,7 @@ def client_credentials(client_id: str, secret_env: str) -> dict[str, str]:
     return {"Authorization": f"Bearer {response.json()['access_token']}"}
 
 
-@pytest.fixture(scope="module")
+@pytest.fixture
 def identities(
     owner_headers: dict[str, str], viewer_headers: dict[str, str]
 ) -> dict[str, dict[str, str]]:
