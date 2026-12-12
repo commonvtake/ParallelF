@@ -55,10 +55,12 @@ for _ in $(seq 30); do curl -sf -o /dev/null http://localhost:8000/healthz && cu
 scripts/dev/verify.sh
 
 echo "== NetworkPolicy"
+# A new pod joins the policy sets a few seconds after it starts, so the probe
+# retries for up to a minute before concluding it is blocked.
 probe() { # name, labels -> 0 when PostgreSQL accepts a connection from such a pod
   kubectl -n $NS run "$1" --restart=Never --image=postgres:17-alpine --labels="$2" \
-    --overrides='{"spec":{"securityContext":{"runAsNonRoot":true,"runAsUser":70,"seccompProfile":{"type":"RuntimeDefault"}},"containers":[{"name":"'"$1"'","image":"postgres:17-alpine","command":["pg_isready","-h","postgres","-t","5"],"securityContext":{"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]}}}]}}' >/dev/null
-  for _ in $(seq 60); do
+    --overrides='{"spec":{"securityContext":{"runAsNonRoot":true,"runAsUser":70,"seccompProfile":{"type":"RuntimeDefault"}},"containers":[{"name":"'"$1"'","image":"postgres:17-alpine","command":["sh","-c","for i in $(seq 20); do pg_isready -h postgres -t 2 \u0026\u0026 exit 0; sleep 1; done; exit 1"],"securityContext":{"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]}}}]}}' >/dev/null
+  for _ in $(seq 120); do
     phase=$(kubectl -n $NS get pod "$1" -o jsonpath='{.status.phase}')
     case "$phase" in Succeeded|Failed) break ;; esac
     sleep 1
