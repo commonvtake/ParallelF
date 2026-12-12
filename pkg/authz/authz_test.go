@@ -45,7 +45,8 @@ func TestAllowedDeniesByDefault(t *testing.T) {
 
 func TestPermissionsForIsSortedUnion(t *testing.T) {
 	got := PermissionsFor([]string{"viewer", "analyst", "unknown"})
-	want := []string{"cloud.audit.read", "cloud.resources.read", "core.projects.read", "lab.resources.read",
+	want := []string{"ai.audit.read", "ai.investigations.read", "ai.investigations.run", "ai.reports.approve",
+		"cloud.audit.read", "cloud.resources.read", "core.projects.read", "lab.resources.read",
 		"network.alerts.triage", "network.audit.read", "network.resources.read", "system.status.read", "vpn.audit.read",
 		"vpn.devices.use", "vpn.resources.read"}
 	if !reflect.DeepEqual(got, want) {

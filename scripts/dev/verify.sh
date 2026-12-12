@@ -91,7 +91,7 @@ expect_status "deleted project is gone (404)" 404
 echo "AI service (gateway -> pf-aid)"
 request GET "$GATEWAY_URL/api/v1/ai/info" -H "Authorization: Bearer $owner_token"
 expect_status "AI info answers 200" 200
-expect_body "capabilities are reported as not implemented" '"status":"not_implemented"'
+expect_body "capabilities are reported as available" '"status":"available"'
 
 echo "Dashboard"
 redirect=$(curl -s -m 10 -o /dev/null -w '%{http_code} %{redirect_url}' "$DASHBOARD_URL/" || true)

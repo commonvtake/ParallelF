@@ -20,5 +20,6 @@ Format: [MADR](https://adr.github.io/madr/)-style, short. One decision per file.
 | [0014](0014-vpn-phase-3-long-poll-and-cli-firewall.md) | VPN Phase 3: long-poll sync, CLI-driven WireGuard and nftables | Accepted |
 | [0015](0015-netguard-phase-4-suricata-sensor-and-outbox-attribution.md) | NetGuard Phase 4: one Suricata sensor, HTTP batches, outbox attribution, Go detectors | Accepted |
 | [0016](0016-security-lab-phase-5-go-labd-and-telemetry-proven-isolation.md) | Security Lab Phase 5: pf-labd in Go, isolation proven from NetGuard telemetry, a least-privilege service account | Accepted |
+| [0017](0017-ai-investigator-phase-6-offline-engine-and-direct-messages-api.md) | AI Investigator Phase 6: two engines behind one tool layer, the Messages API over HTTP, approval with the analyst's token | Accepted |
 
 Template: copy `0000-template.md`, increment the number, keep it under one page.
