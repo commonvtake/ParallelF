@@ -68,6 +68,8 @@ services:
       PF_VPN_DB_PASSWORD: ${PF_VPN_DB_PASSWORD:?}
       PF_NETGUARD_OWNER_DB_PASSWORD: ${PF_NETGUARD_OWNER_DB_PASSWORD:?run "make init" to add the new settings to .env}
       PF_NETGUARD_DB_PASSWORD: ${PF_NETGUARD_DB_PASSWORD:?}
+      PF_LAB_OWNER_DB_PASSWORD: ${PF_LAB_OWNER_DB_PASSWORD:?run "make init" to add the new settings to .env}
+      PF_LAB_DB_PASSWORD: ${PF_LAB_DB_PASSWORD:?}
     volumes:
       - ../postgres/init:/init:ro
     logging: *logging
@@ -140,6 +142,23 @@ services:
       - up
     logging: *logging
 
+  # Applies pf-labd's schema migrations.
+  migrate-lab:
+    image: migrate/migrate:v4.18.3
+    restart: "no"
+    depends_on:
+      db-init:
+        condition: service_completed_successfully
+    volumes:
+      - ../../services/lab/migrations:/migrations:ro
+    command:
+      - -path
+      - /migrations
+      - -database
+      - postgres://pf_lab_owner:${PF_LAB_OWNER_DB_PASSWORD:?}@postgres:5432/parallelf?sslmode=disable&search_path=lab
+      - up
+    logging: *logging
+
   # OpenID Connect provider. Development mode: plain HTTP and an embedded
   # database. The realm is re-imported from deploy/keycloak/realm on every
   # fresh container, so the file in the repository is the source of truth.
@@ -159,6 +178,7 @@ services:
       JAVA_OPTS_KC_HEAP: "-Xms128m -Xmx512m"
       # Substituted into the realm file at import.
       PF_OIDC_CLIENT_SECRET: ${PF_OIDC_CLIENT_SECRET:?}
+      PF_LABD_CLIENT_SECRET: ${PF_LABD_CLIENT_SECRET:?run "make init" to add the new settings to .env}
       PF_DEV_OWNER_PASSWORD: ${PF_DEV_OWNER_PASSWORD:?}
       PF_DEV_VIEWER_PASSWORD: ${PF_DEV_VIEWER_PASSWORD:?}
     volumes:
@@ -326,6 +346,46 @@ services:
     security_opt: ["no-new-privileges:true"]
     logging: *logging
 
+  # ParallelF Security Lab. Provisions lab environments through Cloud as
+  # the parallelf-labd service account and verifies their isolation from
+  # NetGuard telemetry. The educational targets are mounted read-only for
+  # the catalogue (their sources are fingerprinted, never built here).
+  lab:
+    build:
+      context: ../..
+      dockerfile: deploy/docker/go-service.Dockerfile
+      args:
+        SERVICE: lab
+        BINARY: pf-labd
+        VERSION: ${PF_VERSION:-dev}
+    restart: unless-stopped
+    depends_on:
+      migrate-lab:
+        condition: service_completed_successfully
+      keycloak:
+        condition: service_healthy
+    environment:
+      <<: *oidc-env
+      PF_HTTP_ADDR: ":9005"
+      PF_LOG_LEVEL: ${PF_LOG_LEVEL:-info}
+      PF_DATABASE_URL: postgres://pf_lab:${PF_LAB_DB_PASSWORD:?}@postgres:5432/parallelf?sslmode=disable
+      PF_LAB_TOKEN_URL: http://keycloak:8080/realms/parallelf/protocol/openid-connect/token
+      PF_LAB_CLIENT_SECRET: ${PF_LABD_CLIENT_SECRET:?}
+      PF_LAB_CLOUD_URL: http://cloud:9002
+      PF_LAB_NETGUARD_URL: http://netguard:9004
+      PF_LAB_TARGETS_DIR: /lab/targets
+    volumes:
+      - ../../lab/targets:/lab/targets:ro
+    healthcheck:
+      test: ["CMD", "/service", "-healthcheck", "http://127.0.0.1:9005/readyz"]
+      interval: 5s
+      timeout: 4s
+      retries: 30
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    logging: *logging
+
   ai:
     build:
       context: ../..
@@ -368,6 +428,8 @@ services:
         condition: service_healthy
       netguard:
         condition: service_healthy
+      lab:
+        condition: service_healthy
       ai:
         condition: service_healthy
     environment:
@@ -378,6 +440,7 @@ services:
       PF_UPSTREAM_CLOUD_URL: http://cloud:9002
       PF_UPSTREAM_VPN_URL: http://vpn:9003
       PF_UPSTREAM_NETGUARD_URL: http://netguard:9004
+      PF_UPSTREAM_LAB_URL: http://lab:9005
       PF_UPSTREAM_AI_URL: http://ai:9006
     ports:
       - "127.0.0.1:8000:8000"

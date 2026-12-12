@@ -111,7 +111,7 @@ pf-netguardd reads the Cloud and VPN outboxes (read-only grants) and records who
 | `suricata.passthrough` | any Suricata signature matches (ParallelF ships two canaries, sid 9100001 and 9100002; ET Open can be added with `PF_NGS_EXTRA_RULES`) | from the signature's priority |
 | `ng.port_scan` | one source reaches ≥20 ports on one host, or one port on ≥20 hosts, within 60 s | high; info inside an authorised scope |
 | `ng.new_device` | an address nobody attributed appears as a source on a monitored network | medium |
-| `ng.lab_egress_attempt` | a lab-network workload tries to reach anything outside its lab network | high |
+| `ng.lab_egress_attempt` | a lab-network workload tries to reach anything outside its lab network | critical |
 | `ng.dns_anomaly` | a query name over 120 characters, a label over 50, or a random-looking label (≥24 characters, ≥3.8 bits of entropy per character) | medium |
 
 Repeats fold into the live alert with the same dedupe key and increase its count.

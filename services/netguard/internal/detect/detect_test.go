@@ -52,7 +52,7 @@ func TestLabEgress(t *testing.T) {
 	batch := []domain.Event{flow(1, "10.20.9.10", "10.20.9.11", 22), flow(2, "10.20.9.10", "1.1.1.1", 443),
 		flow(3, "10.20.9.10", "224.0.0.251", 5353), flow(4, "10.20.1.10", "1.1.1.1", 443)}
 	f := byDetector(Run(batch, in))[LabEgress]
-	if len(f) != 1 || f[0].DstIP != "1.1.1.1" || f[0].Severity != "high" {
+	if len(f) != 1 || f[0].DstIP != "1.1.1.1" || f[0].Severity != "critical" {
 		t.Fatalf("%+v", f)
 	}
 }

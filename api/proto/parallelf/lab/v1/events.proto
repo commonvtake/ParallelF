@@ -1,0 +1,44 @@
+syntax = "proto3";
+
+// Domain events published by pf-labd, the Security Lab service.
+//
+// Wire format: the message is encoded as protojson and carried with
+// CloudEvents 1.0 attributes (see api/events/README.md). Changes must stay
+// backward compatible within v1; `buf breaking` enforces this in CI.
+package parallelf.lab.v1;
+
+import "google/protobuf/timestamp.proto";
+
+// A lab environment changed state (requested, provisioning, verifying,
+// ready, destroying, destroyed or failed).
+//
+// Subject: pf.lab.evt.environment.changed
+message EnvironmentChanged {
+  string environment_id = 1;
+  string name = 2;
+  string project_id = 3;
+  string previous_state = 4;
+  string state = 5;
+  // pending, passed or failed.
+  string isolation_status = 6;
+  string network_id = 7;
+  string cidr = 8;
+  string actor = 9;
+  string message = 10;
+  google.protobuf.Timestamp changed_at = 11;
+}
+
+// A finding was recorded or moved forward (open, mitigated, verified).
+//
+// Subject: pf.lab.evt.finding.changed
+message FindingChanged {
+  string finding_id = 1;
+  string experiment_id = 2;
+  string title = 3;
+  string cwe = 4;
+  string severity = 5;
+  string previous_status = 6;
+  string status = 7;
+  string actor = 8;
+  google.protobuf.Timestamp changed_at = 9;
+}

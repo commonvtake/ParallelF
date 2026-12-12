@@ -6,7 +6,7 @@
 # Run by the Compose "db-init" service and by CI against a service
 # container. Connection settings come from the standard PG* variables.
 #
-# For every service <svc> (core, cloud, vpn, netguard):
+# For every service <svc> (core, cloud, vpn, netguard, lab):
 #   pf_<svc>_owner  owns schema "<svc>"; used only to run migrations
 #   pf_<svc>        runtime role; DML only, granted per table by migrations
 set -eu
@@ -19,6 +19,8 @@ set -eu
 : "${PF_VPN_DB_PASSWORD:?must be set}"
 : "${PF_NETGUARD_OWNER_DB_PASSWORD:?must be set}"
 : "${PF_NETGUARD_DB_PASSWORD:?must be set}"
+: "${PF_LAB_OWNER_DB_PASSWORD:?must be set}"
+: "${PF_LAB_DB_PASSWORD:?must be set}"
 
 psql -v ON_ERROR_STOP=1 \
   --username "${POSTGRES_USER:-postgres}" \
@@ -30,7 +32,9 @@ psql -v ON_ERROR_STOP=1 \
   -v vpn_owner_pw="$PF_VPN_OWNER_DB_PASSWORD" \
   -v vpn_runtime_pw="$PF_VPN_DB_PASSWORD" \
   -v netguard_owner_pw="$PF_NETGUARD_OWNER_DB_PASSWORD" \
-  -v netguard_runtime_pw="$PF_NETGUARD_DB_PASSWORD" <<'SQL'
+  -v netguard_runtime_pw="$PF_NETGUARD_DB_PASSWORD" \
+  -v lab_owner_pw="$PF_LAB_OWNER_DB_PASSWORD" \
+  -v lab_runtime_pw="$PF_LAB_DB_PASSWORD" <<'SQL'
 -- Nobody creates objects in "public"; every service works in its own schema.
 REVOKE CREATE ON SCHEMA public FROM PUBLIC;
 
@@ -79,4 +83,15 @@ CREATE SCHEMA IF NOT EXISTS netguard AUTHORIZATION pf_netguard_owner;
 GRANT USAGE ON SCHEMA netguard TO pf_netguard;
 ALTER ROLE pf_netguard_owner SET search_path = netguard;
 ALTER ROLE pf_netguard SET search_path = netguard;
+
+-- lab ------------------------------------------------------------------------
+SELECT format('CREATE ROLE pf_lab_owner LOGIN PASSWORD %L', :'lab_owner_pw')
+WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'pf_lab_owner') \gexec
+SELECT format('CREATE ROLE pf_lab LOGIN PASSWORD %L', :'lab_runtime_pw')
+WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'pf_lab') \gexec
+
+CREATE SCHEMA IF NOT EXISTS lab AUTHORIZATION pf_lab_owner;
+GRANT USAGE ON SCHEMA lab TO pf_lab;
+ALTER ROLE pf_lab_owner SET search_path = lab;
+ALTER ROLE pf_lab SET search_path = lab;
 SQL

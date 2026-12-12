@@ -17,6 +17,7 @@ type Config struct {
 	CloudURL        *url.URL
 	VPNURL          *url.URL
 	NetGuardURL     *url.URL
+	LabURL          *url.URL
 	AIURL           *url.URL
 	OIDC            authn.OIDCSettings
 	ShutdownTimeout time.Duration
@@ -31,6 +32,7 @@ func Load(l *config.Loader) (Config, error) {
 		CloudURL:        l.URL("PF_UPSTREAM_CLOUD_URL"),
 		VPNURL:          l.URL("PF_UPSTREAM_VPN_URL"),
 		NetGuardURL:     l.URL("PF_UPSTREAM_NETGUARD_URL"),
+		LabURL:          l.URL("PF_UPSTREAM_LAB_URL"),
 		AIURL:           l.URL("PF_UPSTREAM_AI_URL"),
 		OIDC:            authn.LoadOIDCSettings(l),
 		ShutdownTimeout: l.Duration("PF_SHUTDOWN_TIMEOUT", 10*time.Second),

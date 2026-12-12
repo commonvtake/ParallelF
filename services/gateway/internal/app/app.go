@@ -31,6 +31,7 @@ const maxBodyBytes = 2 << 20
 //	/api/v1/cloud/...            pf-cloudd (authenticated)
 //	/api/v1/vpn/...              pf-vpnd   (authenticated)
 //	/api/v1/network/...          pf-netguardd (authenticated)
+//	/api/v1/lab/...              pf-labd   (authenticated)
 //	/api/v1/ai/...               pf-aid    (authenticated)
 //
 // Every /api/ route requires a valid access token. Upstreams receive the
@@ -46,6 +47,7 @@ func NewHandler(cfg config.Config, verifier authn.Verifier, transport http.Round
 		{Name: "cloud", Kind: "service", URL: cfg.CloudURL.String() + "/readyz", ExposeChecks: true},
 		{Name: "vpn", Kind: "service", URL: cfg.VPNURL.String() + "/readyz", ExposeChecks: true},
 		{Name: "netguard", Kind: "service", URL: cfg.NetGuardURL.String() + "/readyz", ExposeChecks: true},
+		{Name: "lab", Kind: "service", URL: cfg.LabURL.String() + "/readyz", ExposeChecks: true},
 		{Name: "ai", Kind: "service", URL: cfg.AIURL.String() + "/readyz", ExposeChecks: true},
 		{Name: "identity-provider", Kind: "identity-provider", URL: cfg.OIDC.JWKSURL},
 	}, transport)
@@ -56,6 +58,7 @@ func NewHandler(cfg config.Config, verifier authn.Verifier, transport http.Round
 	mux.Handle("/api/v1/cloud/", httpx.Chain(proxy.New("cloud", cfg.CloudURL, transport, logger), authenticate))
 	mux.Handle("/api/v1/vpn/", httpx.Chain(proxy.New("vpn", cfg.VPNURL, transport, logger), authenticate))
 	mux.Handle("/api/v1/network/", httpx.Chain(proxy.New("netguard", cfg.NetGuardURL, transport, logger), authenticate))
+	mux.Handle("/api/v1/lab/", httpx.Chain(proxy.New("lab", cfg.LabURL, transport, logger), authenticate))
 	mux.Handle("/api/v1/ai/", httpx.Chain(proxy.New("ai", cfg.AIURL, transport, logger), authenticate))
 
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {

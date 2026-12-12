@@ -65,6 +65,7 @@ migrate: ## Apply pending migrations to the running database
 	$(COMPOSE) run --rm migrate-cloud
 	$(COMPOSE) run --rm migrate-vpn
 	$(COMPOSE) run --rm migrate-netguard
+	$(COMPOSE) run --rm migrate-lab
 
 # --- Compute host (ParallelF Cloud) -----------------------------------------
 
@@ -174,6 +175,10 @@ verify-netguard: ## IDS canary, port scan, DNS anomaly, attribution, triage and 
 .PHONY: lab-targets
 lab-targets: ## Build the educational targets in the mitigation matrix and run their exploit-checks (no network)
 	scripts/lab/run-targets.sh
+
+.PHONY: verify-lab
+verify-lab: ## Start a lab environment, prove its isolation from NetGuard telemetry, record a finding, destroy it
+	@python3 scripts/dev/verify_lab.py
 
 # --- Code generation ---------------------------------------------------------
 
