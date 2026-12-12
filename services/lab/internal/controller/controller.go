@@ -144,7 +144,7 @@ func (c *Controller) Step(ctx context.Context, e store.Environment) error {
 	case domain.EnvVerifying:
 		return c.verify(ctx, e, now)
 	case domain.EnvReady:
-		return c.watch(ctx, e)
+		return c.watch(ctx, e, now)
 	case domain.EnvDestroying:
 		return c.teardown(ctx, e)
 	}
@@ -301,16 +301,9 @@ func (c *Controller) verify(ctx context.Context, e store.Environment, now time.T
 		e.Isolation.Status = "failed"
 		return c.destroy(ctx, e, "isolation breach: a probe received a reply")
 	case complete && result.Passed:
-		alerts, err := c.netguard.OpenAlerts(ctx, vm.IP, "ng.lab_egress_attempt")
-		if err != nil {
-			return fmt.Errorf("probe alerts: %w", err)
-		}
 		e.Isolation.Alerts = nil
-		for _, a := range alerts {
-			if err := c.netguard.CloseAlert(ctx, a.ID, "expected: isolation self-test of lab environment "+e.Name); err != nil {
-				return fmt.Errorf("close probe alert: %w", err)
-			}
-			e.Isolation.Alerts = append(e.Isolation.Alerts, a.ID)
+		if err := c.closeProbeAlerts(ctx, &e); err != nil {
+			return err
 		}
 		t := now.UTC()
 		e.Isolation.Status, e.Isolation.VerifiedAt = "passed", &t
@@ -324,13 +317,42 @@ func (c *Controller) verify(ctx context.Context, e store.Environment, now time.T
 	return c.save(ctx, e.State, e, nil)
 }
 
-func (c *Controller) watch(ctx context.Context, e store.Environment) error {
+// SelfTestWindow is how long after the verdict the probe may still be
+// repeating its attempts (it makes three rounds; READY follows the first).
+// Alerts it raises in that window are closed like the first ones; after it,
+// an egress attempt from the environment stays open for an analyst.
+const SelfTestWindow = 3 * time.Minute
+
+// closeProbeAlerts closes the probe VM's open lab-egress alerts as the
+// expected result of the self-test and records which ones they were.
+func (c *Controller) closeProbeAlerts(ctx context.Context, e *store.Environment) error {
+	alerts, err := c.netguard.OpenAlerts(ctx, e.Workloads[0].IP, "ng.lab_egress_attempt")
+	if err != nil {
+		return fmt.Errorf("probe alerts: %w", err)
+	}
+	for _, a := range alerts {
+		if err := c.netguard.CloseAlert(ctx, a.ID, "expected: isolation self-test of lab environment "+e.Name); err != nil {
+			return fmt.Errorf("close probe alert: %w", err)
+		}
+		if !slices.Contains(e.Isolation.Alerts, a.ID) {
+			e.Isolation.Alerts = append(e.Isolation.Alerts, a.ID)
+		}
+	}
+	return nil
+}
+
+func (c *Controller) watch(ctx context.Context, e store.Environment, now time.Time) error {
 	w, err := c.refresh(ctx, &e)
 	if errors.Is(err, clients.ErrNotFound) || (err == nil && (w.State == "ERROR" || w.State == "DELETED")) {
 		return c.destroy(ctx, e, "the probe VM stopped being available")
 	}
 	if err != nil {
 		return err
+	}
+	if v := e.Isolation.VerifiedAt; v != nil && now.Before(v.Add(SelfTestWindow)) {
+		if err := c.closeProbeAlerts(ctx, &e); err != nil {
+			return err
+		}
 	}
 	return c.save(ctx, e.State, e, nil)
 }

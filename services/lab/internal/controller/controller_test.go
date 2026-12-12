@@ -153,6 +153,21 @@ func TestHappyPathVerifiesIsolationBeforeReady(t *testing.T) {
 		t.Fatalf("the probe's own alerts are closed with a reason: %v", ng.closed)
 	}
 
+	// The probe's later rounds raise a new alert: still the self-test.
+	ng.alerts = []clients.Alert{{ID: "al-2", Detector: "ng.lab_egress_attempt"}}
+	pass(c, 1)
+	if len(ng.closed) != 2 || strings.Join(st.env.Isolation.Alerts, ",") != "al-1,al-2" {
+		t.Fatalf("alerts in the self-test window: %v %v", ng.closed, st.env.Isolation.Alerts)
+	}
+	// After the window an egress attempt is a real alert and stays open.
+	past := time.Now().Add(-SelfTestWindow - time.Second)
+	st.env.Isolation.VerifiedAt = &past
+	ng.alerts = []clients.Alert{{ID: "al-3", Detector: "ng.lab_egress_attempt"}}
+	pass(c, 1)
+	if len(ng.closed) != 2 {
+		t.Fatalf("an attempt after the self-test must stay open: %v", ng.closed)
+	}
+
 	st.env.ExpiresAt = time.Now().Add(-time.Second)
 	pass(c, 1)
 	if st.env.State != domain.EnvDestroying {

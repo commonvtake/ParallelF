@@ -110,22 +110,29 @@ def main() -> None:
     if "inet " in addresses:
         v.fail(f"the lab bridge has a host address: {addresses}")
     v.ok(f"bridge {network['bridge_name']} has no host address")
-    if "PF-LAB-PROBE-DONE" not in console(vm["id"]):
-        v.fail("the probe's completion marker is not on the VM console")
-    v.ok("the probe VM ran every attempt (marker on its serial console)")
-    alerts = v.expect(
-        "GET", f"/api/v1/network/alerts?ip={vm['ip']}&detector=ng.lab_egress_attempt&limit=50", 200
-    )["items"]
-    closed = [
-        a
-        for a in alerts
-        if a["status"] == "closed" and "isolation self-test" in a.get("status_reason", "")
-    ]
-    if not closed or any(a["severity"] != "critical" for a in alerts):
-        v.fail(f"expected critical lab-egress alerts closed as the self-test, got {alerts}")
+    # READY comes after the first round of attempts; the probe repeats them
+    # twice more before it prints its marker.
+    waited = v.until(
+        lambda: "PF-LAB-PROBE-DONE" in console(vm["id"]), 180, "the probe's completion marker"
+    )
+    v.ok(f"the probe VM finished all its rounds (marker on its console {waited:.0f}s later)")
+    query = f"/api/v1/network/alerts?ip={vm['ip']}&detector=ng.lab_egress_attempt&limit=50"
+
+    def none_open() -> bool:
+        return not v.expect("GET", query + "&status=open", 200)["items"]
+
+    v.until(none_open, 60, "pf-labd closing the probe's alerts")
+    alerts = v.expect("GET", query, 200)["items"]
+    expected = [a for a in alerts if "isolation self-test" in a.get("status_reason", "")]
+    if (
+        not alerts
+        or len(expected) != len(alerts)
+        or any(a["severity"] != "critical" for a in alerts)
+    ):
+        v.fail(f"expected only critical lab-egress alerts closed as the self-test, got {alerts}")
     v.ok(
         f"NetGuard raised {len(alerts)} critical lab-egress alerts; "
-        "pf-labd closed them as the isolation self-test"
+        "pf-labd closed each as the isolation self-test"
     )
 
     print("Research record")
