@@ -24,6 +24,29 @@ ParallelF is a self-hosted platform that combines a miniature cloud, a WireGuard
 
 Developed with Claude Code as a pair programmer. The [architecture documents](docs/architecture/README.md) and [decision records](docs/adr/README.md) explain each design choice.
 
+## Screenshots
+
+Captured by CI from the running platform (`make screenshots`): a real KVM virtual machine, a WireGuard gateway, Suricata alerts and a lab environment, not mock data.
+
+<table>
+  <tr>
+    <td width="50%"><a href="docs/images/overview.png"><img src="docs/images/overview.png" alt="Overview: live health of every service and dependency"></a><br><sub><b>Overview</b>: live health of every service, its database and the identity provider</sub></td>
+    <td width="50%"><a href="docs/images/cloud-workload.png"><img src="docs/images/cloud-workload.png" alt="Cloud: a running KVM virtual machine with utilisation charts"></a><br><sub><b>Cloud</b>: a KVM VM placed by the scheduler, with its CPU and memory and its state history</sub></td>
+  </tr>
+  <tr>
+    <td><a href="docs/images/network.png"><img src="docs/images/network.png" alt="Network Monitoring: Suricata sensor and attributed alerts"></a><br><sub><b>NetGuard</b>: the Suricata sensor and alerts attributed to the VM or VPN device that caused them</sub></td>
+    <td><a href="docs/images/network-incident.png"><img src="docs/images/network-incident.png" alt="An incident with append-only evidence"></a><br><sub><b>Incident</b>: triage with append-only evidence</sub></td>
+  </tr>
+  <tr>
+    <td><a href="docs/images/lab-environment.png"><img src="docs/images/lab-environment.png" alt="Security Lab: an environment and its isolation proof"></a><br><sub><b>Security Lab</b>: READY only after the sensor saw every escape attempt fail</sub></td>
+    <td><a href="docs/images/ai-investigation.png"><img src="docs/images/ai-investigation.png" alt="AI Investigator: a validated, approved report"></a><br><sub><b>AI Investigator</b>: every claim checked against cited evidence, then approved by an analyst</sub></td>
+  </tr>
+  <tr>
+    <td><a href="docs/images/vpn.png"><img src="docs/images/vpn.png" alt="VPN: WireGuard gateway and device enrolment"></a><br><sub><b>VPN</b>: the WireGuard gateway; device keys are generated in the browser</sub></td>
+    <td><a href="docs/images/grafana-overview.png"><img src="docs/images/grafana-overview.png" alt="Grafana: services up, request rate, latency"></a><br><sub><b>Grafana</b>: dashboards as code over each service's Prometheus metrics</sub></td>
+  </tr>
+</table>
+
 ## Status: v1.0.0
 
 The platform foundation, ParallelF Cloud, ParallelF VPN, ParallelF NetGuard, the Security Lab and the AI Investigator are in place, with metrics and alerting, encrypted backups with a tested restore, a Helm chart for single-node k3s, and Terraform for an AWS demo. Every pull request runs the whole platform on a KVM host and checks it with integration, browser, load and chaos tests ([testing](docs/testing.md)).

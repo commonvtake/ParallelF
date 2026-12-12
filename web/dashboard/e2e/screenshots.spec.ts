@@ -39,11 +39,6 @@ async function bff<T>(page: Page, method: string, apiPath: string, body?: unknow
   ) as Promise<T>;
 }
 
-async function firstId(page: Page, apiPath: string): Promise<string | undefined> {
-  const list = await bff<{ items: { id: string }[] }>(page, "GET", apiPath);
-  return list.items[0]?.id;
-}
-
 test("dashboard screenshots", async ({ page }) => {
   test.skip(!DIR, "set PF_SCREENSHOT_DIR to take screenshots");
   test.setTimeout(600_000);
@@ -90,14 +85,26 @@ test("dashboard screenshots", async ({ page }) => {
     await shot(page, "vpn");
     await page.goto("/network");
     await shot(page, "network");
-    const incident = await firstId(page, "network/incidents");
+    // The incident with the most alerts (verify-netguard's), and its investigation.
+    const incidents = await bff<{ items: { id: string; alert_count: number }[] }>(
+      page,
+      "GET",
+      "network/incidents",
+    );
+    const incident = [...incidents.items].sort((a, b) => b.alert_count - a.alert_count)[0];
     if (incident) {
-      await page.goto(`/network/incidents/${incident}`);
+      await page.goto(`/network/incidents/${incident.id}`);
       await shot(page, "network-incident");
     }
-    const investigation = await firstId(page, "ai/investigations");
+    const investigations = await bff<{ items: { id: string; incident_id: string }[] }>(
+      page,
+      "GET",
+      "ai/investigations",
+    );
+    const investigation =
+      investigations.items.find((i) => i.incident_id === incident?.id) ?? investigations.items[0];
     if (investigation) {
-      await page.goto(`/ai/investigations/${investigation}`);
+      await page.goto(`/ai/investigations/${investigation.id}`);
       await shot(page, "ai-investigation");
     }
 
