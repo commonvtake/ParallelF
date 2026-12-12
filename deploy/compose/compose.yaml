@@ -10,6 +10,10 @@
 #   cloud      localhost:9102          node-agent endpoint of pf-cloudd
 #   vpn        localhost:9103          gateway-agent endpoint of pf-vpnd
 #   netguard   localhost:9104          sensor endpoint of pf-netguardd
+#
+# Profile "obs" (make obs-up) adds:
+#   prometheus http://localhost:9090   metrics and alert rules
+#   grafana    http://localhost:3001   dashboards (admin / PF_GRAFANA_ADMIN_PASSWORD)
 
 name: parallelf
 
@@ -524,5 +528,63 @@ services:
     security_opt: ["no-new-privileges:true"]
     logging: *logging
 
+  # --- Observability (profile "obs") -------------------------------------------
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    profiles: [obs]
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=7d
+      - --web.enable-lifecycle
+    volumes:
+      - ../observability/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ../observability/prometheus/rules:/etc/prometheus/rules:ro
+      - prometheus-data:/prometheus
+    ports:
+      - "127.0.0.1:9090:9090"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:9090/-/ready"]
+      interval: 5s
+      timeout: 4s
+      retries: 20
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    logging: *logging
+
+  grafana:
+    image: grafana/grafana:12.1.0
+    profiles: [obs]
+    restart: unless-stopped
+    depends_on:
+      prometheus:
+        condition: service_healthy
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${PF_GRAFANA_ADMIN_PASSWORD:?run "make init" to add the new settings to .env}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_NEWS_NEWS_FEED_ENABLED: "false"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/pf-overview.json
+    volumes:
+      - ../observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ../observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    ports:
+      - "127.0.0.1:3001:3000"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/api/health"]
+      interval: 5s
+      timeout: 4s
+      retries: 30
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    logging: *logging
+
 volumes:
   postgres-data:
+  prometheus-data:
+  grafana-data:

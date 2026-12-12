@@ -28,7 +28,7 @@ up: init ## Build and start the whole stack, then wait until it is ready
 
 .PHONY: down
 down: ## Stop the stack (data is kept)
-	$(COMPOSE) down
+	$(COMPOSE) --profile obs down
 
 .PHONY: clean
 clean: ## Stop the stack and delete its data volumes
@@ -176,6 +176,22 @@ verify-netguard: ## IDS canary, port scan, DNS anomaly, attribution, triage and 
 .PHONY: lab-targets
 lab-targets: ## Build the educational targets in the mitigation matrix and run their exploit-checks (no network)
 	scripts/lab/run-targets.sh
+
+.PHONY: obs-up
+obs-up: init ## Start Prometheus (localhost:9090) and Grafana (localhost:3001) next to the stack
+	$(COMPOSE) --profile obs up --detach prometheus grafana
+
+PROMTOOL = docker run --rm --entrypoint /bin/promtool -v $(CURDIR)/deploy/observability/prometheus:/p:ro -w /p/rules prom/prometheus:v3.5.0
+
+.PHONY: obs-check
+obs-check: ## Check the Prometheus config and unit-test the alert rules (promtool, in Docker)
+	$(PROMTOOL) check config --syntax-only /p/prometheus.yml
+	$(PROMTOOL) check rules /p/rules/parallelf.yml
+	$(PROMTOOL) test rules /p/rules/parallelf_test.yml
+
+.PHONY: verify-obs
+verify-obs: ## Every service scraped, dashboards provisioned, and ServiceDown fires when pf-cloudd stops (run after obs-up)
+	@python3 scripts/dev/verify_obs.py
 
 .PHONY: verify-ai
 verify-ai: ## Investigate the verify-netguard incident, check every citation, approve the report (run after verify-netguard)

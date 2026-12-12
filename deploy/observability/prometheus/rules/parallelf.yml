@@ -1,0 +1,63 @@
+# Alert rules. Unit-tested by `make obs-check` (promtool test rules).
+groups:
+  - name: availability
+    rules:
+      - alert: ServiceDown
+        expr: up{job="platform"} == 0
+        for: 1m
+        labels: { severity: critical }
+        annotations:
+          summary: "{{ $labels.service }} is down"
+          description: "Prometheus has not scraped {{ $labels.service }} ({{ $labels.instance }}) for over a minute."
+
+      - alert: HighErrorRate
+        expr: |
+          sum by (service) (rate(pf_http_requests_total{code=~"5.."}[5m]))
+            / sum by (service) (rate(pf_http_requests_total[5m])) > 0.05
+          and sum by (service) (rate(pf_http_requests_total[5m])) > 0.1
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $labels.service }}: more than 5% of requests fail"
+          description: "{{ $value | humanizePercentage }} of {{ $labels.service }}'s requests answered 5xx over 5 minutes."
+
+      - alert: SlowRequests
+        expr: |
+          histogram_quantile(0.95, sum by (service, le) (rate(pf_http_request_duration_seconds_bucket{route!~"/healthz|/readyz"}[5m]))) > 1
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $labels.service }}: p95 latency above 1 s"
+          description: "The 95th percentile of {{ $labels.service }}'s request latency is {{ $value | humanizeDuration }}."
+
+  - name: security
+    rules:
+      - alert: CriticalNetworkAlertOpen
+        expr: pf_netguard_open_critical_alerts > 0
+        for: 2m
+        labels: { severity: critical }
+        annotations:
+          summary: "{{ $value }} critical NetGuard alert(s) open"
+          description: "A critical alert (for example a lab egress attempt) has been open for 2 minutes. Lab isolation self-tests close theirs within seconds."
+
+      - alert: NetworkSensorSilent
+        expr: pf_netguard_sensor_last_seen_age_seconds > 300
+        for: 1m
+        labels: { severity: warning }
+        annotations:
+          summary: "No NetGuard sensor has reported for 5 minutes"
+          description: "The most recent sensor report is {{ $value | humanizeDuration }} old; lab environments cannot start."
+
+      - alert: LabEnvironmentFailed
+        expr: increase(pf_lab_environments_failed[30m]) > 0
+        labels: { severity: warning }
+        annotations:
+          summary: "A lab environment ended FAILED"
+          description: "Check its isolation result: a FAILED environment is a breach, an unobserved probe or a provisioning error."
+
+      - alert: AIInvestigationsFailing
+        expr: increase(pf_ai_investigations_total{status=~"failed|budget_exceeded"}[1h]) > 2
+        labels: { severity: warning }
+        annotations:
+          summary: "AI investigations are failing"
+          description: "{{ $value }} investigations failed or exceeded their budget in the last hour."

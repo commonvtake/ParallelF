@@ -11,6 +11,7 @@ import (
 	"flag"
 	"fmt"
 	"log/slog"
+	"math"
 	"net/http"
 	"os"
 	"os/signal"
@@ -23,6 +24,7 @@ import (
 	"github.com/commonvtake/parallelf/pkg/httpx"
 	"github.com/commonvtake/parallelf/pkg/ids"
 	"github.com/commonvtake/parallelf/pkg/logging"
+	"github.com/commonvtake/parallelf/pkg/metrics"
 	"github.com/commonvtake/parallelf/pkg/version"
 	"github.com/commonvtake/parallelf/services/lab/internal/api"
 	"github.com/commonvtake/parallelf/services/lab/internal/app"
@@ -60,6 +62,8 @@ func run() error {
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
+	metrics.SetBuildInfo(app.ServiceName, version.Version)
+	go metrics.Serve(ctx, logger)
 
 	catalogue, err := targets.Load(cfg.TargetsDir)
 	if err != nil {
@@ -69,6 +73,8 @@ func run() error {
 	if err != nil {
 		return err
 	}
+	registerGauge(ctx, db, "pf_lab_environments_active", "Lab environments that are neither destroyed nor failed.", `SELECT count(*)::float8 FROM lab.environments WHERE state NOT IN ('DESTROYED', 'FAILED')`)
+	registerGauge(ctx, db, "pf_lab_environments_failed", "Lab environments that ended FAILED (breach, timeout or error).", `SELECT count(*)::float8 FROM lab.environments WHERE state = 'FAILED'`)
 	defer db.Close()
 
 	hc := &http.Client{Timeout: 30 * time.Second}
@@ -102,4 +108,18 @@ func run() error {
 	stop()
 	wg.Wait()
 	return err
+}
+
+// registerGauge exposes the result of a constant query as a metrics gauge,
+// read at scrape time; a failed query omits the sample.
+func registerGauge(ctx context.Context, db *store.Postgres, name, help, query string) {
+	metrics.Default.NewGaugeFunc(name, help, func() float64 {
+		qctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+		defer cancel()
+		v, err := db.Gauge(qctx, query)
+		if err != nil {
+			return math.NaN()
+		}
+		return v
+	})
 }

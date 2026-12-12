@@ -57,6 +57,25 @@ jobs:
       - name: Lint OpenAPI
         run: npx --yes @redocly/cli@2 lint api/openapi/parallelf.v1.yaml
 
+  ops:
+    name: Ops (alert rules, Grafana dashboards)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Check the Prometheus config and unit-test the alert rules
+        run: make obs-check
+
+      - name: Dashboards are valid JSON with unique UIDs
+        run: |
+          python3 - <<'PY'
+          import json, pathlib
+          uids = [json.loads(p.read_text())["uid"] for p in pathlib.Path("deploy/observability/grafana/dashboards").glob("*.json")]
+          assert len(uids) == len(set(uids)) == 3, uids
+          print("dashboards:", ", ".join(sorted(uids)))
+          PY
+
   lab-targets:
     name: Lab targets (mitigation matrix and exploit-checks, no network)
     runs-on: ubuntu-latest
@@ -382,6 +401,12 @@ jobs:
         env:
           PF_REQUIRE_CLOUD_NODE: "1"
         run: make test-e2e
+
+      # Last: it stops pf-cloudd to prove the ServiceDown alert fires.
+      - name: Observability (make obs-up, make verify-obs)
+        run: |
+          make obs-up
+          make verify-obs
 
       - name: Compute host state
         if: always()

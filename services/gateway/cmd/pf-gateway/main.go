@@ -15,6 +15,7 @@ import (
 	"github.com/commonvtake/parallelf/pkg/config"
 	"github.com/commonvtake/parallelf/pkg/httpx"
 	"github.com/commonvtake/parallelf/pkg/logging"
+	"github.com/commonvtake/parallelf/pkg/metrics"
 	"github.com/commonvtake/parallelf/pkg/version"
 	"github.com/commonvtake/parallelf/services/gateway/internal/app"
 	gatewayconfig "github.com/commonvtake/parallelf/services/gateway/internal/config"
@@ -49,6 +50,8 @@ func run() error {
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
+	metrics.SetBuildInfo(app.ServiceName, version.Version)
+	go metrics.Serve(ctx, logger)
 
 	handler := app.NewHandler(cfg, oidcverifier.New(ctx, cfg.OIDC), proxy.NewTransport(), logger)
 
