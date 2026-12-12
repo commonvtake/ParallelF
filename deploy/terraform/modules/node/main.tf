@@ -2,6 +2,7 @@
 # IMDSv2 only, admin access through SSM Session Manager (no key pair, no
 # SSH), and a security group whose only ingress is WireGuard (UDP 51820).
 terraform {
+  required_version = ">= 1.10"
   required_providers {
     aws = { source = "hashicorp/aws", version = "~> 5.0" }
   }

@@ -1,6 +1,7 @@
 # Monthly cost budget with e-mail alerts at the given amounts (actual and
 # forecast), filtered to resources tagged project=<project>.
 terraform {
+  required_version = ">= 1.10"
   required_providers {
     aws = { source = "hashicorp/aws", version = "~> 5.0" }
   }

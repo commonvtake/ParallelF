@@ -2,6 +2,7 @@
 # private, versioned, encrypted at rest, Object Lock in governance mode,
 # TLS only, expiring after a retention period.
 terraform {
+  required_version = ">= 1.10"
   required_providers {
     aws = { source = "hashicorp/aws", version = "~> 5.0" }
   }

@@ -144,6 +144,12 @@ jobs:
           kubectl -n parallelf get all,jobs,pvc,networkpolicy -o wide || true
           kubectl -n parallelf get events --sort-by=.lastTimestamp | tail -60 || true
           for p in $(kubectl -n parallelf get pods -o name); do echo "== $p"; kubectl -n parallelf logs "$p" --all-containers --tail=40 || true; done
+          echo "== postgres-0 (first lines, current and previous container)"
+          kubectl -n parallelf logs postgres-0 | head -60 || true
+          kubectl -n parallelf logs postgres-0 --previous | head -60 || true
+          kubectl -n parallelf describe pod postgres-0 | tail -40 || true
+          echo "== kernel: AppArmor and seccomp denials"
+          sudo dmesg | grep -i -E "apparmor=\"DENIED\"|audit.*(signal|ptrace)" | tail -30 || true
 
   lab-targets:
     name: Lab targets (mitigation matrix and exploit-checks, no network)

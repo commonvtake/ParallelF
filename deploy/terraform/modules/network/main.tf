@@ -1,6 +1,7 @@
 # One VPC with one public subnet and an internet gateway. No NAT gateway:
 # NAT gateways bill by the hour, and the single node has a public address.
 terraform {
+  required_version = ">= 1.10"
   required_providers {
     aws = { source = "hashicorp/aws", version = "~> 5.0" }
   }
