@@ -9,7 +9,9 @@
 
 ARG GO_VERSION=1.27
 
-FROM golang:${GO_VERSION}-alpine AS build
+# Built on the runner's own platform and cross-compiled for the target, so
+# multi-architecture releases do not run the Go toolchain under emulation.
+FROM --platform=$BUILDPLATFORM golang:${GO_VERSION}-alpine AS build
 WORKDIR /src
 
 COPY go.mod go.sum ./
@@ -28,10 +30,12 @@ ARG SERVICE
 ARG BINARY=
 ARG VERSION=dev
 ARG COMMIT=unknown
+ARG TARGETOS=linux
+ARG TARGETARCH
 RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
     test -n "${SERVICE}" && \
-    CGO_ENABLED=0 go build -trimpath \
+    CGO_ENABLED=0 GOOS="${TARGETOS}" GOARCH="${TARGETARCH:-$(go env GOARCH)}" go build -trimpath \
       -ldflags "-s -w \
         -X github.com/commonvtake/parallelf/pkg/version.Version=${VERSION} \
         -X github.com/commonvtake/parallelf/pkg/version.Commit=${COMMIT}" \

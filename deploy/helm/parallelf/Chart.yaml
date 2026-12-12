@@ -2,7 +2,7 @@ apiVersion: v2
 name: parallelf
 description: ParallelF platform services (core, cloud, VPN, NetGuard, Security Lab, AI Investigator, gateway, dashboard) with PostgreSQL and Keycloak, for a single-node k3s (lab-prod)
 type: application
-version: 0.7.0
-appVersion: "0.7.0"
+version: 1.0.0
+appVersion: "1.0.0"
 home: https://github.com/commonvtake/ParallelF
 keywords: [security, homelab, wireguard, ids]

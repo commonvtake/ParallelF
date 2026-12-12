@@ -2,11 +2,29 @@
 
 Integrated cloud infrastructure and network security platform.
 
-ParallelF is a self-hosted platform that will combine a miniature cloud, a WireGuard VPN with a custom control plane, network monitoring and defensive security, an isolated game-security research lab, and a read-only AI investigation assistant, all managed from one dashboard. It is designed to run on a single 16 GB workstation.
+ParallelF is a self-hosted platform that combines a miniature cloud, a WireGuard VPN with a custom control plane, network monitoring and defensive security, an isolated game-security research lab, and a read-only AI investigation assistant, all managed from one dashboard. It is designed to run on a single 16 GB workstation.
 
 [![ci](https://github.com/commonvtake/ParallelF/actions/workflows/ci.yml/badge.svg)](https://github.com/commonvtake/ParallelF/actions/workflows/ci.yml)
+[![release](https://img.shields.io/github/v/release/commonvtake/ParallelF)](https://github.com/commonvtake/ParallelF/releases)
 
-## Status: Phase 8, full integration and testing
+## Highlights
+
+- **A small IaaS control plane.** Seven services (six in Go, one in Python) behind an API gateway. Every service verifies OpenID Connect tokens itself and owns its own PostgreSQL schema, with a transactional outbox and a hash-chained audit log.
+- **Real infrastructure, not mocks.** A node agent drives KVM/libvirt and Docker. A gateway agent drives WireGuard and nftables. A sensor supervises Suricata. In CI, VMs boot and answer ping, VPN devices connect and are revoked in under 10 s, and IDS alerts are attributed to the workload or device that caused them.
+- **Security research kept isolated.** A lab environment becomes READY only after the IDS has seen its egress attempts fail. The AI investigator has read-only tools only, and every claim in its report must cite evidence.
+- **Tested the way it would fail.** Each pull request starts the whole platform on a KVM host and runs:
+  - integration, browser, load and chaos tests;
+  - a restore drill;
+  - an authorization matrix generated from the code for all 89 routes;
+  - fuzzing and a secret scan.
+
+  [Measured results](docs/testing.md): p95 11 ms at 50 requests/s; writes resume 1 s after a PostgreSQL restart; restore in 52 s; the platform's containers peak under 1 GB of RAM.
+- **Deployable.** A Helm chart is installed on real k3s in CI with restricted pods and default-deny NetworkPolicies. Terraform covers an AWS demo. Releases ship multi-arch images that are signed with cosign and carry SBOMs.
+- **Threat-modelled.** All 25 STRIDE threats are [mapped to the checks that verify them](docs/security/threat-verification.md), including the ones still open.
+
+Developed with Claude Code as a pair programmer. The [architecture documents](docs/architecture/README.md) and [decision records](docs/adr/README.md) explain each design choice.
+
+## Status: v1.0.0
 
 The platform foundation, ParallelF Cloud, ParallelF VPN, ParallelF NetGuard, the Security Lab and the AI Investigator are in place, with metrics and alerting, encrypted backups with a tested restore, a Helm chart for single-node k3s, and Terraform for an AWS demo. Every pull request runs the whole platform on a KVM host and checks it with integration, browser, load and chaos tests ([testing](docs/testing.md)).
 
@@ -156,7 +174,7 @@ The first `make up` downloads base images and builds eight images, which takes s
 | `deploy/` | Compose stack, Dockerfiles, PostgreSQL roles, Keycloak realm, systemd units, observability (Prometheus rules, Grafana), Helm chart, Terraform, AppArmor profile |
 | `tests/integration/` | API tests that run against the live stack |
 | `scripts/dev/` | Environment generation, readiness wait, token and smoke-test scripts |
-| `docs/` | [Developer guide](docs/dev-setup.md), [architecture](docs/architecture/README.md), [decision records](docs/adr/README.md) |
+| `docs/` | [Developer guide](docs/dev-setup.md), [architecture](docs/architecture/README.md), [decision records](docs/adr/README.md), [testing](docs/testing.md), [demo walkthrough](docs/demo.md), [changelog](CHANGELOG.md) |
 
 ## Development
 

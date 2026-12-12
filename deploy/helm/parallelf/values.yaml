@@ -5,7 +5,7 @@
 # PF_CORE_DB_PASSWORD, PF_OIDC_CLIENT_SECRET, ...).
 
 image:
-  # Images are <registry>/<name>:<tag>, e.g. ghcr.io/commonvtake/parallelf/core:0.7.0.
+  # Images are <registry>/<name>:<tag>, e.g. ghcr.io/commonvtake/parallelf/core:1.0.0.
   registry: ghcr.io/commonvtake/parallelf
   tag: ""                   # defaults to the chart's appVersion
   pullPolicy: IfNotPresent
