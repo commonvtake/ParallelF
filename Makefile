@@ -219,7 +219,34 @@ k8s-secret: ## Create or update the Secret parallelf-env from .env
 
 .PHONY: deploy-labprod
 deploy-labprod: helm-files k8s-namespace k8s-secret ## Install or upgrade the chart (VALUES=deploy/helm/values-labprod.yaml) and wait until ready
-	helm upgrade --install parallelf deploy/helm/parallelf -n $(K8S_NS) -f $(or $(VALUES),deploy/helm/values-labprod.yaml) --wait --timeout 10m
+	helm upgrade --install parallelf deploy/helm/parallelf -n $(K8S_NS) -f $(or $(VALUES),deploy/helm/values-labprod.yaml)
+	scripts/ops/k8s-wait.sh $(K8S_NS) 600
+
+# --- AWS cloud-demo (Terraform) ------------------------------------------------
+TF_DIR = deploy/terraform/envs/aws-demo
+REGION ?= us-east-2
+
+.PHONY: aws-up
+aws-up: ## Create the AWS demo (needs AWS credentials and TF_VAR_budget_email); prints the WireGuard endpoint
+	terraform -chdir=$(TF_DIR) init -upgrade
+	terraform -chdir=$(TF_DIR) apply -var region=$(REGION)
+
+.PHONY: aws-down
+aws-down: ## Destroy the AWS demo, then check nothing billable is left
+	terraform -chdir=$(TF_DIR) destroy -var region=$(REGION)
+	@REGION=$(REGION) scripts/ops/aws-verify-clean.sh
+
+.PHONY: aws-verify-clean
+aws-verify-clean: ## List anything tagged project=parallelf, unattached Elastic IPs, volumes or snapshots
+	@REGION=$(REGION) scripts/ops/aws-verify-clean.sh
+
+.PHONY: tf-check
+tf-check: ## terraform fmt and validate, tflint, trivy config (the CI "Ops" checks)
+	terraform fmt -check -recursive deploy/terraform
+	terraform -chdir=$(TF_DIR) init -backend=false -input=false
+	terraform -chdir=$(TF_DIR) validate
+	cd deploy/terraform && tflint --init && tflint --recursive
+	trivy config --exit-code 1 --severity HIGH,CRITICAL deploy/terraform
 
 .PHONY: obs-up
 obs-up: init ## Start Prometheus (localhost:9090) and Grafana (localhost:3001) next to the stack

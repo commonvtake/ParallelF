@@ -142,3 +142,41 @@ gateway:
     PF_UPSTREAM_AI_URL: http://ai:9006
   ingressFrom: [any]
 {{- end }}
+
+{{/* Highest migration version shipped for a service (files/migrations/<svc>/NNNN_name.up.sql). */}}
+{{- define "pf.latestMigration" -}}
+{{- $root := index . 0 -}}{{- $svc := index . 1 -}}
+{{- $max := 0 -}}
+{{- range $path, $_ := $root.Files.Glob (printf "files/migrations/%s/*.up.sql" $svc) -}}
+{{- $v := base $path | splitList "_" | first | atoi -}}
+{{- if gt $v $max }}{{ $max = $v }}{{ end -}}
+{{- end -}}
+{{ $max }}
+{{- end }}
+
+{{/* Init container: waits until PostgreSQL answers, or (with a service) until its schema is migrated. */}}
+{{- define "pf.waitForDatabase" -}}
+{{- $root := index . 0 -}}{{- $svc := index . 1 -}}
+- name: wait-for-database
+  image: {{ $root.Values.postgres.image }}
+  securityContext:
+    runAsUser: 70
+    runAsGroup: 70
+    {{- include "pf.containerSecurity" true | nindent 4 }}
+  {{- if $svc }}
+  env:
+    {{- include "pf.secretEnv" (list $root.Values.secretName (list (printf "PF_%s_OWNER_DB_PASSWORD" (upper $svc)))) | nindent 4 }}
+    - { name: PGPASSWORD, value: "$(PF_{{ upper $svc }}_OWNER_DB_PASSWORD)" }
+  command:
+    - sh
+    - -c
+    - |
+      until [ "$(psql -h postgres -U pf_{{ $svc }}_owner -d parallelf -tAc 'SELECT version FROM {{ $svc }}.schema_migrations WHERE NOT dirty' 2>/dev/null)" = "{{ include "pf.latestMigration" (list $root $svc) }}" ]; do
+        echo "waiting for the {{ $svc }} schema at version {{ include "pf.latestMigration" (list $root $svc) }}"; sleep 3
+      done
+  {{- else }}
+  command: [sh, -c, "until pg_isready -h postgres -U postgres; do sleep 2; done"]
+  {{- end }}
+  resources:
+    {{- toYaml $root.Values.resources.default | nindent 4 }}
+{{- end }}

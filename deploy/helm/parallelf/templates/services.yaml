@@ -32,6 +32,10 @@ spec:
       automountServiceAccountToken: false
       securityContext:
         {{- include "pf.podSecurity" ($svc.uid | default 65532) | nindent 8 }}
+      {{- if $svc.postgres }}
+      initContainers:
+        {{- include "pf.waitForDatabase" (list $root $name) | nindent 8 }}
+      {{- end }}
       containers:
         - name: {{ $name }}
           image: {{ include "pf.image" (list $root ($svc.image | default $name)) }}

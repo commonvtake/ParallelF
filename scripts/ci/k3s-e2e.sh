@@ -33,8 +33,8 @@ age-keygen -o "$key" 2>/dev/null
 recipient=$(age-keygen -y "$key")
 start=$(date +%s)
 helm install parallelf deploy/helm/parallelf -n $NS -f deploy/helm/values-ci.yaml \
-  --set backup.recipient="$recipient" --wait --timeout 10m
-kubectl -n $NS wait --for=condition=complete job --all --timeout=5m >/dev/null
+  --set backup.recipient="$recipient"
+scripts/ops/k8s-wait.sh $NS 600
 took=$(( $(date +%s) - start ))
 kubectl -n $NS get pods -o wide
 pass "helm install: every Deployment, the StatefulSet and every Job ready or complete in ${took}s (target < 600s)"
@@ -67,7 +67,8 @@ pass "a debug pod reaches PostgreSQL only with parallelf.io/postgres-client=true
 echo "== Upgrade with no changes"
 state() { kubectl -n $NS get deploy,statefulset,job -o jsonpath='{range .items[*]}{.kind}/{.metadata.name}={.metadata.generation}{"\n"}{end}' | sort; }
 before=$(state)
-helm upgrade parallelf deploy/helm/parallelf -n $NS -f deploy/helm/values-ci.yaml --set backup.recipient="$recipient" --wait --timeout 5m >/dev/null
+helm upgrade parallelf deploy/helm/parallelf -n $NS -f deploy/helm/values-ci.yaml --set backup.recipient="$recipient" >/dev/null
+scripts/ops/k8s-wait.sh $NS 300 >/dev/null
 after=$(state)
 [ "$before" = "$after" ] || { diff <(echo "$before") <(echo "$after"); fail "helm upgrade changed resources"; }
 pass "helm upgrade with the same values left all $(echo "$after" | wc -l) workloads untouched"

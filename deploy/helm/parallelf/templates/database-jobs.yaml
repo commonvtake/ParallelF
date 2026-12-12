@@ -37,6 +37,8 @@ spec:
       automountServiceAccountToken: false
       securityContext:
         {{- include "pf.podSecurity" 70 | nindent 8 }}
+      initContainers:
+        {{- include "pf.waitForDatabase" (list . "") | nindent 8 }}
       containers:
         - name: db-init
           image: {{ .Values.postgres.image }}
@@ -98,6 +100,20 @@ spec:
       automountServiceAccountToken: false
       securityContext:
         {{- include "pf.podSecurity" 65534 | nindent 8 }}
+      initContainers:
+        # The owner role exists once db-init has run.
+        - name: wait-for-role
+          image: {{ $root.Values.postgres.image }}
+          securityContext:
+            runAsUser: 70
+            runAsGroup: 70
+            {{- include "pf.containerSecurity" true | nindent 12 }}
+          env:
+            {{- include "pf.secretEnv" (list $root.Values.secretName (list (printf "PF_%s_OWNER_DB_PASSWORD" (upper $svc)))) | nindent 12 }}
+            - { name: PGPASSWORD, value: "$(PF_{{ upper $svc }}_OWNER_DB_PASSWORD)" }
+          command: [sh, -c, "until psql -h postgres -U pf_{{ $svc }}_owner -d parallelf -tAc 'SELECT 1' >/dev/null 2>&1; do sleep 2; done"]
+          resources:
+            {{- toYaml $root.Values.resources.default | nindent 12 }}
       containers:
         - name: migrate
           image: {{ $root.Values.migrateImage }}

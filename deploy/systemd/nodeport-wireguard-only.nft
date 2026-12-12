@@ -1,0 +1,15 @@
+#!/usr/sbin/nft -f
+# lab-prod and cloud-demo: Kubernetes NodePorts (30000-32767) answer only
+# on the WireGuard interface and loopback. Filters before kube-proxy's DNAT
+# (priority -150 < dstnat -100), so forwarded NodePort traffic is caught too.
+# Its own table: k3s and the ParallelF agents manage theirs.
+table inet pf_nodeport
+delete table inet pf_nodeport
+table inet pf_nodeport {
+  chain prerouting {
+    type filter hook prerouting priority -150; policy accept;
+    iifname { "wg-pf0", "lo" } accept
+    tcp dport 30000-32767 drop
+    udp dport 30000-32767 drop
+  }
+}

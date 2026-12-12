@@ -58,7 +58,7 @@ jobs:
         run: npx --yes @redocly/cli@2 lint api/openapi/parallelf.v1.yaml
 
   ops:
-    name: Ops (alert rules, Grafana dashboards)
+    name: Ops (alert rules, dashboards, Helm, Terraform)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -75,6 +75,35 @@ jobs:
           assert len(uids) == len(set(uids)) == 3, uids
           print("dashboards:", ", ".join(sorted(uids)))
           PY
+
+      - uses: azure/setup-helm@v4
+
+      - name: Helm lint and render (default and lab-prod values)
+        run: |
+          make helm-files
+          helm lint deploy/helm/parallelf --set backup.recipient=age1placeholder
+          helm template parallelf deploy/helm/parallelf -f deploy/helm/values-labprod.yaml \
+            --set backup.recipient=age1placeholder > /tmp/labprod.yaml
+          echo "rendered $(grep -c '^kind:' /tmp/labprod.yaml) objects"
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_wrapper: false
+
+      - uses: terraform-linters/setup-tflint@v4
+
+      - name: Terraform fmt, validate and tflint
+        run: |
+          terraform fmt -check -recursive deploy/terraform
+          terraform -chdir=deploy/terraform/envs/aws-demo init -backend=false -input=false
+          terraform -chdir=deploy/terraform/envs/aws-demo validate
+          cd deploy/terraform && tflint --init && tflint --recursive
+
+      - name: Trivy misconfiguration scan (Terraform, Helm chart, Dockerfiles)
+        run: |
+          docker run --rm -v "$PWD:/src:ro" -w /src aquasec/trivy:0.65.0 config \
+            --exit-code 1 --severity HIGH,CRITICAL --ignorefile .trivyignore \
+            --skip-dirs deploy/terraform/envs/aws-demo/.terraform .
 
   kubernetes:
     name: Kubernetes (Helm chart on k3s, restricted pods, NetworkPolicy, backup)
@@ -97,6 +126,15 @@ jobs:
 
       - name: Deploy the chart and check it
         run: scripts/ci/k3s-e2e.sh
+
+      # The release workflow scans the published images the same way.
+      - name: Scan the images for fixable critical vulnerabilities
+        run: |
+          for image in core cloud vpn netguard lab gateway ai dashboard backup; do
+            echo "== parallelf/$image:ci"
+            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.65.0 image \
+              --exit-code 1 --severity CRITICAL --ignore-unfixed --no-progress "parallelf/$image:ci"
+          done
 
       - name: Cluster state
         if: failure()

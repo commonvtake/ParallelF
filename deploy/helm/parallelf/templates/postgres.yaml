@@ -45,12 +45,19 @@ spec:
             - { name: PGDATA, value: /var/lib/postgresql/data/pgdata }
           ports:
             - { name: postgres, containerPort: 5432 }
+          # initdb on first start can take a while on a slow disk; killing
+          # PostgreSQL mid-start would leave it to recover from a crash.
+          startupProbe:
+            exec: { command: [pg_isready, -U, postgres, -d, parallelf] }
+            periodSeconds: 5
+            failureThreshold: 120
           readinessProbe:
             exec: { command: [pg_isready, -U, postgres, -d, parallelf] }
             periodSeconds: 5
           livenessProbe:
             exec: { command: [pg_isready, -U, postgres, -d, parallelf] }
-            periodSeconds: 15
+            periodSeconds: 20
+            timeoutSeconds: 5
             failureThreshold: 6
           resources:
             {{- toYaml .Values.resources.postgres | nindent 12 }}
