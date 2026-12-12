@@ -38,7 +38,14 @@ describe("AI helpers", () => {
 
   it("collects unverified claims and formats sizes", () => {
     expect(
-      unverified({ valid: false, status: "needs_review", claims: 2, cited: 2, problems: [], unverified_claims: ["c2"] }),
+      unverified({
+        valid: false,
+        status: "needs_review",
+        claims: 2,
+        cited: 2,
+        problems: [],
+        unverified_claims: ["c2"],
+      }),
     ).toEqual(new Set(["c2"]));
     expect(unverified(undefined).size).toBe(0);
     expect(formatBytes(512)).toBe("512 B");

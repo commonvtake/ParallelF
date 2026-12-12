@@ -625,14 +625,18 @@ version = "0.1.0"
 source = { editable = "services/ai" }
 dependencies = [
     { name = "fastapi" },
+    { name = "httpx" },
     { name = "pf-common" },
+    { name = "psycopg", extra = ["binary"] },
     { name = "uvicorn" },
 ]
 
 [package.metadata]
 requires-dist = [
     { name = "fastapi", specifier = ">=0.115" },
+    { name = "httpx", specifier = ">=0.28" },
     { name = "pf-common", editable = "python/pf_common" },
+    { name = "psycopg", extras = ["binary"], specifier = ">=3.2" },
     { name = "uvicorn", specifier = ">=0.34" },
 ]
 

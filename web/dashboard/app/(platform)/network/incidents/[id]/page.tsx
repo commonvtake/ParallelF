@@ -10,7 +10,12 @@ import { NETWORK_TABS, SectionTabs } from "@/components/section-tabs";
 import { StatusBadge } from "@/components/status-badge";
 import { gatewayGet, redirectIfUnauthorized } from "@/lib/api/gateway";
 import { engineLabel, investigationTone, statusLabel } from "@/lib/ai";
-import type { AIInvestigationList, Me, NetworkEvidenceVerification, NetworkIncidentDetail } from "@/lib/api/types";
+import type {
+  AIInvestigationList,
+  Me,
+  NetworkEvidenceVerification,
+  NetworkIncidentDetail,
+} from "@/lib/api/types";
 import { stateLabel } from "@/lib/cloud";
 import { formatTimestamp } from "@/lib/format";
 import { incidentStatusTone, partyLabel, severityTone } from "@/lib/netguard";
@@ -26,7 +31,10 @@ export default async function IncidentPage({ params }: { params: Promise<{ id: s
     gatewayGet<Me>(session, "/api/v1/core/me"),
     gatewayGet<NetworkIncidentDetail>(session, path),
     gatewayGet<NetworkEvidenceVerification>(session, `${path}/verify-evidence`),
-    gatewayGet<AIInvestigationList>(session, `/api/v1/ai/investigations?incident_id=${encodeURIComponent(id)}`),
+    gatewayGet<AIInvestigationList>(
+      session,
+      `/api/v1/ai/investigations?incident_id=${encodeURIComponent(id)}`,
+    ),
   ]);
   redirectIfUnauthorized(session, me, incident, verification, investigations);
   const canInvestigate = me.ok && me.data.permissions.includes("ai.investigations.run");

@@ -28,7 +28,10 @@ export default async function AIAuditPage({
 
   return (
     <>
-      <PageHeader title="AI Investigator" summary="Every investigation requested, finished and approved, hash-chained." />
+      <PageHeader
+        title="AI Investigator"
+        summary="Every investigation requested, finished and approved, hash-chained."
+      />
       <SectionTabs label="AI Investigator" tabs={AI_TABS} current="/ai/audit" />
       <AuditLog page={page} verification={verification} basePath="/ai/audit" linkFor={linkFor} />
     </>

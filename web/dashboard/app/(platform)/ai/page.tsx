@@ -50,15 +50,19 @@ export default async function AIPage() {
               {investigations.data.items.map((inv) => (
                 <li key={inv.id} data-testid={`investigation-${inv.id}`} className="py-3 text-sm">
                   <span className="flex flex-wrap items-center gap-2">
-                    <Link href={`/ai/investigations/${inv.id}`} className="font-medium text-slate-900 hover:underline">
-                      {inv.report?.summary.slice(0, 120) ?? `Investigation of incident ${inv.incident_id.slice(0, 8)}`}
+                    <Link
+                      href={`/ai/investigations/${inv.id}`}
+                      className="font-medium text-slate-900 hover:underline"
+                    >
+                      {inv.report?.summary.slice(0, 120) ??
+                        `Investigation of incident ${inv.incident_id.slice(0, 8)}`}
                     </Link>
                     <StatusBadge tone={investigationTone(inv.status)}>{statusLabel(inv.status)}</StatusBadge>
                     {inv.approval ? <StatusBadge tone="ok">Approved</StatusBadge> : null}
                   </span>
                   <span className="mt-1 block text-xs text-slate-600">
-                    {engineLabel(inv)} · {inv.usage.tool_calls} tool calls · requested by {inv.requested_by_name}{" "}
-                    {inv.created_at ? formatTimestamp(inv.created_at) : ""}
+                    {engineLabel(inv)} · {inv.usage.tool_calls} tool calls · requested by{" "}
+                    {inv.requested_by_name} {inv.created_at ? formatTimestamp(inv.created_at) : ""}
                   </span>
                 </li>
               ))}
@@ -85,9 +89,9 @@ export default async function AIPage() {
             <ApiError what="the AI service" status={info.status} problem={info.problem} />
           )}
           <p className="mt-3 text-xs text-slate-500">
-            The investigator can only read: bounded queries over NetGuard telemetry and Cloud workloads, as a service
-            account with read permissions. A report is validated only when every claim cites evidence a tool returned
-            in that investigation.
+            The investigator can only read: bounded queries over NetGuard telemetry and Cloud workloads, as a
+            service account with read permissions. A report is validated only when every claim cites evidence
+            a tool returned in that investigation.
           </p>
         </Card>
       </div>

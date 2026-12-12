@@ -33,7 +33,12 @@ function Evidence({ ids }: { ids: readonly string[] }) {
         const href = evidenceHref(id);
         const label = id.length > 22 ? `${id.slice(0, 22)}…` : id;
         return href ? (
-          <Link key={id} href={href} title={id} className="rounded bg-slate-100 px-1.5 font-mono text-xs hover:underline">
+          <Link
+            key={id}
+            href={href}
+            title={id}
+            className="rounded bg-slate-100 px-1.5 font-mono text-xs hover:underline"
+          >
             {label}
           </Link>
         ) : (
@@ -69,7 +74,10 @@ export default async function InvestigationPage({ params }: { params: Promise<{ 
 
   return (
     <>
-      <PageHeader title="AI Investigator" summary="An investigation: its report, the validator's verdict and every step." />
+      <PageHeader
+        title="AI Investigator"
+        summary="An investigation: its report, the validator's verdict and every step."
+      />
       <SectionTabs label="AI Investigator" tabs={AI_TABS} current="/ai" />
       <AutoRefresh active={inProgress(d.status)} intervalMs={2000} />
       <div className="space-y-6">
@@ -154,7 +162,9 @@ export default async function InvestigationPage({ params }: { params: Promise<{ 
 
             {d.report.hypotheses.length ? (
               <>
-                <h3 className="mt-5 text-xs font-medium tracking-wide text-slate-500 uppercase">Hypotheses</h3>
+                <h3 className="mt-5 text-xs font-medium tracking-wide text-slate-500 uppercase">
+                  Hypotheses
+                </h3>
                 <ul className="mt-2 space-y-1 text-sm">
                   {d.report.hypotheses.map((h, i) => (
                     <li key={i}>
@@ -199,7 +209,9 @@ export default async function InvestigationPage({ params }: { params: Promise<{ 
 
             {d.validation && !d.validation.valid ? (
               <>
-                <h3 className="mt-5 text-xs font-medium tracking-wide text-slate-500 uppercase">Validation problems</h3>
+                <h3 className="mt-5 text-xs font-medium tracking-wide text-slate-500 uppercase">
+                  Validation problems
+                </h3>
                 <ul className="mt-2 space-y-1 text-sm text-rose-800">
                   {d.validation.problems.map((p, i) => (
                     <li key={i}>
@@ -227,10 +239,18 @@ export default async function InvestigationPage({ params }: { params: Promise<{ 
                 <caption className="sr-only">Steps</caption>
                 <thead className="text-xs text-slate-500 uppercase">
                   <tr>
-                    <th scope="col" className="py-2 pr-4 font-medium">#</th>
-                    <th scope="col" className="py-2 pr-4 font-medium">Step</th>
-                    <th scope="col" className="py-2 pr-4 font-medium">Result</th>
-                    <th scope="col" className="py-2 pr-4 text-right font-medium">Time</th>
+                    <th scope="col" className="py-2 pr-4 font-medium">
+                      #
+                    </th>
+                    <th scope="col" className="py-2 pr-4 font-medium">
+                      Step
+                    </th>
+                    <th scope="col" className="py-2 pr-4 font-medium">
+                      Result
+                    </th>
+                    <th scope="col" className="py-2 pr-4 text-right font-medium">
+                      Time
+                    </th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -245,7 +265,8 @@ export default async function InvestigationPage({ params }: { params: Promise<{ 
                           </span>
                         ) : (
                           <span className="block text-xs text-slate-500">
-                            model turn · {s.input_tokens} in / {s.output_tokens} out · {formatBytes(s.bytes_sent)} sent
+                            model turn · {s.input_tokens} in / {s.output_tokens} out ·{" "}
+                            {formatBytes(s.bytes_sent)} sent
                           </span>
                         )}
                       </th>
@@ -258,7 +279,9 @@ export default async function InvestigationPage({ params }: { params: Promise<{ 
                           "—"
                         )}
                       </td>
-                      <td className="py-2 pr-4 text-right text-xs text-slate-600 tabular-nums">{s.duration_ms} ms</td>
+                      <td className="py-2 pr-4 text-right text-xs text-slate-600 tabular-nums">
+                        {s.duration_ms} ms
+                      </td>
                     </tr>
                   ))}
                 </tbody>
