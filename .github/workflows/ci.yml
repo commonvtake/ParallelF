@@ -239,7 +239,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
-      - uses: actions/setup-go@v6
+      - uses: actions/setup-go@v7
         with:
           go-version: ${{ env.GO_VERSION }}
           # The runner cache can hold an older patch release; govulncheck
@@ -427,7 +427,7 @@ jobs:
       - name: Prepare the compute host (KVM, libvirt, QEMU)
         run: make cloud-host-setup
 
-      - uses: actions/setup-go@v6
+      - uses: actions/setup-go@v7
         with:
           go-version: ${{ env.GO_VERSION }}
           # The runner cache can hold an older patch release; govulncheck
