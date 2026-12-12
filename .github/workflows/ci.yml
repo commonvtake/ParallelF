@@ -110,7 +110,7 @@ jobs:
             --set backup.recipient=age1placeholder > /tmp/labprod.yaml
           echo "rendered $(grep -c '^kind:' /tmp/labprod.yaml) objects"
 
-      - uses: hashicorp/setup-terraform@v3
+      - uses: hashicorp/setup-terraform@v4
         with:
           terraform_wrapper: false
 
