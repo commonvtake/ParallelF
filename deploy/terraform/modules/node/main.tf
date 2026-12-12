@@ -60,7 +60,7 @@ resource "aws_vpc_security_group_ingress_rule" "wireguard" {
   to_port           = 51820
   # Exception: WireGuard must be reachable from anywhere; unauthenticated packets get no answer.
   #trivy:ignore:AVD-AWS-0107
-  cidr_ipv4         = "0.0.0.0/0"
+  cidr_ipv4 = "0.0.0.0/0"
 }
 
 # Outbound HTTPS and HTTP. The VPC resolver and time service are reachable
@@ -73,7 +73,7 @@ resource "aws_vpc_security_group_egress_rule" "https" {
   to_port           = 443
   # Exception: the node pulls images and talks to SSM and S3 over HTTPS.
   #trivy:ignore:AVD-AWS-0104
-  cidr_ipv4         = "0.0.0.0/0"
+  cidr_ipv4 = "0.0.0.0/0"
 }
 
 resource "aws_vpc_security_group_egress_rule" "http" {
@@ -84,7 +84,7 @@ resource "aws_vpc_security_group_egress_rule" "http" {
   to_port           = 80
   # Exception: Ubuntu mirrors serve packages over HTTP (signed by apt).
   #trivy:ignore:AVD-AWS-0104
-  cidr_ipv4         = "0.0.0.0/0"
+  cidr_ipv4 = "0.0.0.0/0"
 }
 
 
@@ -132,11 +132,11 @@ resource "aws_iam_instance_profile" "node" {
 }
 
 resource "aws_instance" "node" {
-  ami                         = data.aws_ssm_parameter.ubuntu.value
-  instance_type               = var.instance_type
-  subnet_id                   = var.subnet_id
-  vpc_security_group_ids      = [aws_security_group.node.id]
-  iam_instance_profile        = aws_iam_instance_profile.node.name
+  ami                    = data.aws_ssm_parameter.ubuntu.value
+  instance_type          = var.instance_type
+  subnet_id              = var.subnet_id
+  vpc_security_group_ids = [aws_security_group.node.id]
+  iam_instance_profile   = aws_iam_instance_profile.node.name
   # Exception: WireGuard clients connect to this address; nothing else listens.
   #trivy:ignore:AVD-AWS-0009
   associate_public_ip_address = true

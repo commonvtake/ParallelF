@@ -36,7 +36,7 @@ resource "aws_budgets_budget" "this" {
   time_unit    = "MONTHLY"
 
   cost_filter {
-    name   = "TagKeyValue"
+    name = "TagKeyValue"
     # Needs "project" activated as a cost allocation tag (Billing console).
     values = [format("user:project$%s", var.project_tag)]
   }
