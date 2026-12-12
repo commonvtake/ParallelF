@@ -555,7 +555,7 @@ services:
     logging: *logging
 
   grafana:
-    image: grafana/grafana:12.1.0
+    image: grafana/grafana:13.4.0
     profiles: [obs]
     restart: unless-stopped
     depends_on:
