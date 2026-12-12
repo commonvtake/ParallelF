@@ -63,6 +63,29 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0 # the secret scan reads the whole history
+
+      - name: Threat verification map and static invariants
+        run: python3 scripts/ci/check_threats.py
+
+      - name: Secret scan (gitleaks, full history)
+        run: |
+          docker run --rm -v "$PWD:/repo" -w /repo ghcr.io/gitleaks/gitleaks:v8.30.0 \
+            git --redact --no-banner --verbose /repo
+
+      # The scan above passing proves nothing unless it can fail: a freshly
+      # generated fake AWS key (never committed) must be caught.
+      - name: Secret scan catches a seeded secret
+        run: |
+          seeded=$(mktemp -d)
+          key="AKIA$(head -c 64 /dev/urandom | base32 | tr -dc 'A-Z2-7' | head -c 16)"
+          printf 'aws_access_key_id = %s\n' "$key" > "$seeded/leak.env"
+          if docker run --rm -v "$seeded:/scan" ghcr.io/gitleaks/gitleaks:v8.30.0 dir --no-banner /scan; then
+            echo "::error::gitleaks did not catch a seeded AWS key"
+            exit 1
+          fi
+          echo "the seeded key was caught"
 
       - name: Check the Prometheus config and unit-test the alert rules
         run: make obs-check
@@ -287,7 +310,20 @@ jobs:
         run: go test -count=1 ./services/core/internal/store/... ./services/cloud/internal/store/... ./services/vpn/internal/store/... ./services/netguard/internal/store/... ./services/lab/internal/store/...
 
       - name: Coverage summary
-        run: go tool cover -func=coverage.out | tail -n 1
+        run: |
+          go tool cover -func=coverage.out | tail -n 1
+          # Statement coverage per service and shared package.
+          awk 'NR > 1 { split($1, p, "/"); key = p[4] "/" p[5]
+                        total[key] += $2; if ($3 > 0) hit[key] += $2 }
+               END { for (k in total) printf "  %-28s %5.1f%%\n", k, 100 * hit[k] / total[k] }' \
+            coverage.out | sort
+
+      # Time-boxed: the seed corpus runs in every `go test`; this step
+      # explores new inputs for a while on every PR.
+      - name: Fuzz (time-boxed)
+        run: |
+          go test -run '^$' -fuzz '^FuzzParse$' -fuzztime 45s ./services/netguard-sensor/internal/eve/
+          go test -run '^$' -fuzz '^FuzzDomainDocument$' -fuzztime 45s ./services/node-agent/internal/libvirt/
 
       - name: Vulnerability scan
         run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
@@ -376,6 +412,11 @@ jobs:
 
       - name: Show container state
         run: make ps
+
+      # Samples host and container memory every 5 s until the job ends; the
+      # peaks are reported in "Peak memory" below.
+      - name: Start the memory sampler
+        run: nohup python3 scripts/ci/ram_sampler.py run --out "$RUNNER_TEMP/ram.json" > /dev/null 2>&1 &
 
       - name: Smoke test
         run: make verify
@@ -477,6 +518,16 @@ jobs:
           PF_REQUIRE_CLOUD_NODE: "1"
         run: make test-e2e
 
+      # Threat model #24, with every service, agent and VM bridge up.
+      - name: No unexpected wildcard listeners
+        run: sudo python3 scripts/ci/check_listeners.py
+
+      - name: Load test (make load-test, 50 rps for 60 s, p95 < 300 ms)
+        run: make load-test
+
+      - name: Chaos (make chaos)
+        run: make chaos
+
       # Last: it stops pf-cloudd to prove the ServiceDown alert fires.
       - name: Observability (make obs-up, make verify-obs)
         run: |
@@ -489,6 +540,13 @@ jobs:
         run: |
           sudo apt-get install -y --no-install-recommends age
           make restore-drill
+
+      - name: Peak memory (16 GB host budget)
+        if: always()
+        run: |
+          pkill -TERM -f ram_sampler.py || true
+          sleep 2
+          python3 scripts/ci/ram_sampler.py report "$RUNNER_TEMP/ram.json"
 
       - name: Compute host state
         if: always()

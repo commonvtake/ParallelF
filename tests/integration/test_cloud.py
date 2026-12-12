@@ -582,6 +582,11 @@ def test_vm_lifecycle(
     assert vm["observed_generation"] == vm["generation"]
     domain = f"pf-{vm['id']}"
     assert "running" in _run("virsh", "-c", "qemu:///system", "domstate", domain, sudo=True).stdout
+    # Threat model #11: the running domain is confined by libvirt's AppArmor
+    # driver (sVirt) and has no host devices or shared folders.
+    live = _run("virsh", "-c", "qemu:///system", "dumpxml", domain, sudo=True).stdout
+    assert "<seclabel type='dynamic' model='apparmor'" in live, "domain is not confined"
+    assert "<hostdev" not in live and "<filesystem" not in live
 
     # The guest took the reserved address over DHCP: the host reaches it.
     assert _pings(vm["ip"], 120), f"no reply from {vm['ip']}"

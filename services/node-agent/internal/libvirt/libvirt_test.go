@@ -373,3 +373,35 @@ func TestSizeArg(t *testing.T) {
 		t.Errorf("3.5 GiB image must round up: %s", got)
 	}
 }
+
+// FuzzDomainDocument: no workload value from the API may change the domain
+// document's structure (threat model #8).
+func FuzzDomainDocument(f *testing.F) {
+	f.Add("web-1", "52:54:00:aa:bb:01", "10.20.1.2", "#cloud-config\n{}\n")
+	f.Add(`x"><devices><hostdev/>`, `"/><filesystem>`, "]]><x>", "<!ENTITY a 'b'>&a;")
+	f.Fuzz(func(t *testing.T, name, mac, ip, userData string) {
+		w := workload()
+		w.Name, w.MAC, w.IP = name, mac, ip
+		w.CloudInit.UserData = userData
+		doc, err := domainDocument(w, "pfbr-00000001", "/d/disk", "/d/seed", "/d/log")
+		if err != nil {
+			return // refusing a value is fine; changing the structure is not
+		}
+		var parsed domainXML
+		if err := xml.Unmarshal(doc, &parsed); err != nil {
+			t.Fatalf("not valid XML: %v\n%s", err, doc)
+		}
+		if parsed.Name != DomainName(w.ID) {
+			t.Fatalf("domain name changed to %q", parsed.Name)
+		}
+		s := string(doc)
+		for _, banned := range []string{"<hostdev", "<filesystem", "<!ENTITY", "<qemu:"} {
+			if strings.Contains(s, banned) {
+				t.Fatalf("a value introduced %s:\n%s", banned, s)
+			}
+		}
+		if n := strings.Count(s, "<interface "); n != 1 {
+			t.Fatalf("%d interfaces, want 1", n)
+		}
+	})
+}
