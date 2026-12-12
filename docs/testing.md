@@ -62,11 +62,12 @@ survives, nothing is duplicated, and every audit chain still verifies.
    enrol VPN devices while PostgreSQL restarts. A failed request is retried
    with the same slug or key, so a write that committed before its answer
    was lost is caught as 409 rather than written twice.
-2. **pf-cloudd killed mid-provision.** SIGKILL while a VM is scheduled or
-   being created; the VM still reaches RUNNING and exactly one libvirt
-   domain exists for it.
-3. **Node agent restarted mid-provision.** The same for a container; exactly
-   one Docker container exists for it.
+2. **pf-cloudd killed mid-provision.** SIGKILL as soon as the agent has
+   started creating a VM on the host (its instance directory exists); the
+   VM still reaches RUNNING and exactly one libvirt domain exists for it.
+3. **Node agent restarted mid-provision.** The agent itself is restarted at
+   the same point; it resumes the half-created VM, which reaches RUNNING
+   with exactly one domain.
 
 `RUNS=n make chaos` repeats them locally; CI runs each once.
 

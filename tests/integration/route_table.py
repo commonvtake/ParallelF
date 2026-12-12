@@ -74,9 +74,22 @@ def _ai_routes() -> list[Route]:
     return routes
 
 
+def _gateway_routes() -> list[Route]:
+    """Routes the gateway serves itself (the rest it proxies by prefix)."""
+    consts = _go_constants()
+    source = "services/gateway/internal/app/app.go"
+    text = (ROOT / source).read_text()
+    routes = []
+    for m in re.finditer(r'mux\.Handle\("(GET|POST|PUT|PATCH|DELETE) (/api/[^"]+)",', text):
+        call = text[m.end() : text.index("\n\n", m.end())]
+        req = re.search(r"authz\.Require\(authz\.(\w+)\)", call)
+        perms = (consts[req.group(1)],) if req else ()
+        routes.append(Route(m.group(1), m.group(2), perms, source))
+    return routes
+
+
 def routes() -> list[Route]:
-    gateway = Route("GET", "/api/v1/system/status", (), "services/gateway/internal/app/app.go")
-    return [*_go_routes(), *_ai_routes(), gateway]
+    return [*_go_routes(), *_ai_routes(), *_gateway_routes()]
 
 
 def role_permissions() -> dict[str, set[str]]:

@@ -14,10 +14,11 @@ verifies.
    VPN devices while PostgreSQL restarts. Failed requests are retried with
    the same identity, so a write that committed before its answer was lost
    shows up as 409, never as a second row.
-2. pf-cloudd killed (SIGKILL) while a VM is being provisioned: the VM still
-   reaches RUNNING and exactly one libvirt domain exists for it.
-3. The node agent restarted while a container is being created: the
-   container still reaches RUNNING and exactly one Docker container exists.
+2. pf-cloudd killed (SIGKILL) while the agent is creating a VM (its instance
+   directory exists on the host): the VM still reaches RUNNING and exactly
+   one libvirt domain exists for it.
+3. The node agent itself restarted at the same point: the half-created VM
+   is resumed, reaches RUNNING, and exactly one domain exists.
 """
 
 from __future__ import annotations
@@ -185,7 +186,7 @@ def postgres_restart(api: API, run: str) -> None:
         t.join(timeout=30)
     total = time.monotonic() - restarted
     vc.ok(
-        f"writes resumed {converged:.0f}s after PostgreSQL came back ({total:.0f}s including "
+        f"writes resumed {converged:.1f}s after PostgreSQL came back ({total:.1f}s including "
         f"the restart); {acked_before} acknowledged before, {writes.errors} failed attempts "
         f"retried, {writes.replays} committed-but-unanswered writes caught as 409"
     )
@@ -253,48 +254,69 @@ def state(api: API, workload_id: str) -> str:
     return str(w["state"]) if code == 200 else f"HTTP {code}"
 
 
-def provisioning(api: API, workload_id: str) -> str:
-    """Wait until the workload is placed on the node, so the failure lands
-    while the agent is creating it. Returns the state it was in."""
-    deadline = time.monotonic() + 60
+INSTANCES = os.environ.get("PF_AGENT_DATA_DIR", "/var/lib/parallelf/cloud") + "/instances"
+
+
+def domains(workload_id: str) -> int:
+    listed = sh("virsh", "-c", "qemu:///system", "list", "--all", "--name", sudo=True).stdout
+    return listed.split().count(f"pf-{workload_id}")
+
+
+def agent_creating(api: API, workload_id: str) -> str:
+    """Wait until the agent has started creating the VM on the host (its
+    instance directory exists), so the failure lands mid-provision. Returns
+    how far it had got."""
+    deadline = time.monotonic() + 90
     while time.monotonic() < deadline:
-        current = state(api, workload_id)
-        if current in ("SCHEDULED", "PROVISIONING", "RUNNING"):
-            return current
-        time.sleep(0.2)
-    vc.fail(f"workload was never scheduled (state {state(api, workload_id)})")
+        if sh("test", "-d", f"{INSTANCES}/{workload_id}", sudo=True, check=False).returncode == 0:
+            if domains(workload_id) == 0:
+                return "preparing its disk and seed (no domain yet)"
+            running = (
+                "running"
+                in sh(
+                    "virsh",
+                    "-c",
+                    "qemu:///system",
+                    "domstate",
+                    f"pf-{workload_id}",
+                    sudo=True,
+                    check=False,
+                ).stdout
+            )
+            return "already running" if running else "domain defined, not started"
+        state(api, workload_id)  # fails fast on ERROR
+        time.sleep(0.1)
+    vc.fail("the agent never started creating the VM")
 
 
-def cloudd_killed(api: API, project_id: str, network_id: str, run: str) -> None:
-    print("pf-cloudd killed while a VM is provisioned")
-    vm = workload(api, project_id, network_id, f"chaos-vm-{run}", "cirros")
-    killed_in = provisioning(api, vm["id"])
-    sh(*COMPOSE, "kill", "--signal", "SIGKILL", "cloud")
-    sh(*COMPOSE, "start", "cloud")
-    took = until(api, lambda: state(api, vm["id"]) == "RUNNING", "the VM reaching RUNNING")
-    vc.ok(f"SIGKILL while the VM was {killed_in}; RUNNING {took:.0f}s after pf-cloudd restarted")
-    domains = sh("virsh", "-c", "qemu:///system", "list", "--all", "--name", sudo=True).stdout
-    count = domains.split().count(f"pf-{vm['id']}")
+def exactly_one_domain(workload_id: str) -> None:
+    count = domains(workload_id)
     if count != 1:
         vc.fail(f"{count} libvirt domains for the VM, expected exactly one")
     vc.ok("exactly one libvirt domain exists for it")
+
+
+def cloudd_killed(api: API, project_id: str, network_id: str, run: str) -> None:
+    print("pf-cloudd killed while the agent provisions a VM")
+    vm = workload(api, project_id, network_id, f"chaos-vm-{run}", "cirros")
+    stage = agent_creating(api, vm["id"])
+    sh(*COMPOSE, "kill", "--signal", "SIGKILL", "cloud")
+    sh(*COMPOSE, "start", "cloud")
+    took = until(api, lambda: state(api, vm["id"]) == "RUNNING", "the VM reaching RUNNING")
+    vc.ok(f"SIGKILL while the agent was {stage}; RUNNING {took:.0f}s after pf-cloudd restarted")
+    exactly_one_domain(vm["id"])
     delete(api, vm)
 
 
 def agent_restarted(api: API, project_id: str, network_id: str, run: str) -> None:
-    print("Node agent restarted while a container is created")
-    ct = workload(api, project_id, network_id, f"chaos-ct-{run}", "alpine-sleeper")
-    restarted_in = provisioning(api, ct["id"])
+    print("Node agent restarted while it provisions a VM")
+    vm = workload(api, project_id, network_id, f"chaos-vm2-{run}", "cirros")
+    stage = agent_creating(api, vm["id"])
     sh("systemctl", "restart", "pf-node-agent", sudo=True)
-    took = until(api, lambda: state(api, ct["id"]) == "RUNNING", "the container reaching RUNNING")
-    vc.ok(f"agent restarted while the container was {restarted_in}; RUNNING after {took:.0f}s")
-    names = sh(
-        "docker", "ps", "--all", "--filter", f"name=^pf-{ct['id']}$", "--format", "{{.Names}}"
-    ).stdout.split()
-    if len(names) != 1:
-        vc.fail(f"{len(names)} Docker containers for the workload, expected exactly one")
-    vc.ok("exactly one Docker container exists for it")
-    delete(api, ct)
+    took = until(api, lambda: state(api, vm["id"]) == "RUNNING", "the VM reaching RUNNING")
+    vc.ok(f"agent restarted while it was {stage}; RUNNING {took:.0f}s later")
+    exactly_one_domain(vm["id"])
+    delete(api, vm)
 
 
 def delete(api: API, w: dict[str, Any]) -> None:
