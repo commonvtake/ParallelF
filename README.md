@@ -6,9 +6,9 @@ ParallelF is a self-hosted platform that will combine a miniature cloud, a WireG
 
 [![ci](https://github.com/commonvtake/ParallelF/actions/workflows/ci.yml/badge.svg)](https://github.com/commonvtake/ParallelF/actions/workflows/ci.yml)
 
-## Status: Phase 7, deployment and DevOps
+## Status: Phase 8, full integration and testing
 
-The platform foundation, ParallelF Cloud, ParallelF VPN, ParallelF NetGuard, the Security Lab and the AI Investigator are in place, with metrics and alerting, encrypted backups with a tested restore, a Helm chart for single-node k3s, and Terraform for an AWS demo.
+The platform foundation, ParallelF Cloud, ParallelF VPN, ParallelF NetGuard, the Security Lab and the AI Investigator are in place, with metrics and alerting, encrypted backups with a tested restore, a Helm chart for single-node k3s, and Terraform for an AWS demo. Every pull request runs the whole platform on a KVM host and checks it with integration, browser, load and chaos tests ([testing](docs/testing.md)).
 
 | Area | State |
 |---|---|
@@ -25,6 +25,7 @@ The platform foundation, ParallelF Cloud, ParallelF VPN, ParallelF NetGuard, the
 | Backups: per-schema `pg_dump` encrypted with age, verified restore, destructive restore drill in CI ([runbook](docs/runbooks/restore.md)) | Working |
 | Helm chart for k3s (lab-prod): Pod Security `restricted`, default-deny NetworkPolicies, backup CronJob; installed on a real k3s in CI ([guide](docs/deployment.md#kubernetes-the-helm-chart-lab-prod)) | Working on one node |
 | AWS demo (Terraform): WireGuard-only security group, SSM instead of SSH, no NAT gateway, budget alarms ([guide](docs/deployment.md#aws-demo-terraform)) | Validated and scanned in CI; not yet applied |
+| Testing: an authorization matrix generated from the code for all 89 routes, k6 load test, chaos (PostgreSQL restart under writes, control plane and agent killed mid-provision), fuzzing, a secret scan, and all 25 STRIDE threats mapped to their checks ([testing](docs/testing.md), [threat verification](docs/security/threat-verification.md)) | Working in CI |
 | Release pipeline: multi-arch images to GHCR with SBOM, scan, cosign signature; Helm chart as OCI artifact | Written; runs on the first version tag |
 | Event bus (NATS JetStream), MFA policy, platform-wide audit log | Not implemented; see the [roadmap](docs/architecture/10-roadmap-and-acceptance-criteria.md) |
 
@@ -167,9 +168,12 @@ make lint              # Go, Python, TypeScript and contract linters
 make test              # unit tests: Go, Python, dashboard
 make test-integration  # API tests against the running stack
 make test-e2e          # browser tests against the running stack
+make load-test         # k6: 50 authenticated reads per second, p95 < 300 ms
+make chaos             # DISRUPTIVE: failures mid-operation, then checks convergence
+make check-threats     # every STRIDE threat maps to tests that exist
 ```
 
-Continuous integration runs the same commands on every pull request, including a job that builds the images, starts the Compose stack and runs the smoke, integration and browser tests against it.
+Continuous integration runs the same commands on every pull request, including a job that builds the images, starts the Compose stack on a KVM host and runs the smoke, integration, browser, load and chaos tests against it.
 
 ## Security notes for the local stack
 

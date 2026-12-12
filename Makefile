@@ -342,6 +342,19 @@ test-web: ## Dashboard unit tests
 test-integration: ## API integration tests against the running stack
 	uv run pytest tests/integration
 
+.PHONY: chaos
+chaos: ## DISRUPTIVE: restart PostgreSQL under writes, kill pf-cloudd and the node agent mid-provision (RUNS=n)
+	@python3 scripts/dev/chaos.py
+
+.PHONY: check-threats
+check-threats: ## Every STRIDE threat maps to existing tests; static invariants hold
+	@uv run python scripts/ci/check_threats.py
+
+.PHONY: load-test
+load-test: ## k6: RATE (50) authenticated reads per second for DURATION (60s); fails above p95 300 ms or 1% errors
+	docker run --rm --network host -e PF_TOKEN="$$(scripts/dev/token.sh owner)" -e RATE=$(or $(RATE),50) \
+	  -e DURATION=$(or $(DURATION),60s) -v $(CURDIR)/scripts/load:/load:ro grafana/k6:1.0.0 run --quiet /load/reads.js
+
 .PHONY: test-e2e
 test-e2e: ## Browser end-to-end tests against the running stack
 	cd $(DASHBOARD) && pnpm exec playwright test
