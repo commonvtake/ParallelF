@@ -131,6 +131,29 @@ sudo nft -f deploy/systemd/nodeport-wireguard-only.nft   # NodePorts answer on w
 make vpn-gateway-setup && PF_WGA_VPN_URL=http://127.0.0.1:30103 make wg-agent-install
 ```
 
+In CI, the *Kubernetes* job runs `scripts/ci/k3s-e2e.sh` on a fresh k3s v1.33.13 (run 49007740497):
+
+```text
+== Images
+  PASS  9 images built and imported into k3s
+== Install
+  PASS  helm install: every Deployment, the StatefulSet and every Job ready or complete in 38s (target < 600s)
+  PASS  Pod Security "restricted" enforced; every pod admitted and running as non-root
+== Smoke test
+23 passed, 0 failed
+== NetworkPolicy
+    np-denied (app=debug): Failed: postgres:5432 - no response
+    np-allowed (app=debug,parallelf.io/postgres-client=true): Succeeded: postgres:5432 - accepting connections
+  PASS  a debug pod reaches PostgreSQL only with parallelf.io/postgres-client=true
+== Upgrade with no changes
+  PASS  helm upgrade with the same values left all 17 workloads untouched
+== Backup
+  PASS  the backup CronJob wrote 6 age-encrypted dumps; core decrypts to a pg_dump archive
+Kubernetes checks passed.
+```
+
+It then scans all nine images for fixable critical vulnerabilities. That scan found two problems, both now fixed: a critical in the npm that the Node base image bundles (the dashboard image now drops npm and corepack), and an old Go toolchain in the postgres base image's `gosu` (the backup image drops it).
+
 `values-labprod.yaml` exposes the gateway (30800), dashboard (30000), Keycloak (30080) and the agent endpoints (30102–30104) as NodePorts. The nftables table then drops them on every interface except `wg-pf0` and loopback, so a LAN scan of the node sees only UDP 51820.
 
 **AppArmor on Ubuntu 24.04 + k3s.** containerd's default profile there denies signals between a container's own processes. PostgreSQL then cannot stop or checkpoint (CI logged `apparmor="DENIED" operation="signal"`). `make k8s-apparmor` loads `deploy/apparmor/parallelf-default`, which is containerd's profile plus `signal,`, and the chart uses it for PostgreSQL as a Localhost profile, which `restricted` allows.
