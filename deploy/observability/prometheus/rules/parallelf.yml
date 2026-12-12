@@ -1,4 +1,5 @@
-# Alert rules. Unit-tested by `make obs-check` (promtool test rules).
+# Alert rules. Unit-tested by `make obs-check` (promtool test rules,
+# deploy/observability/prometheus/tests). Every *.yml here is loaded.
 groups:
   - name: availability
     rules:

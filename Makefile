@@ -252,13 +252,13 @@ tf-check: ## terraform fmt and validate, tflint, trivy config (the CI "Ops" chec
 obs-up: init ## Start Prometheus (localhost:9090) and Grafana (localhost:3001) next to the stack
 	$(COMPOSE) --profile obs up --detach prometheus grafana
 
-PROMTOOL = docker run --rm --entrypoint /bin/promtool -v $(CURDIR)/deploy/observability/prometheus:/p:ro -w /p/rules prom/prometheus:v3.5.0
+PROMTOOL = docker run --rm --entrypoint /bin/promtool -v $(CURDIR)/deploy/observability/prometheus:/p:ro -w /p/tests prom/prometheus:v3.5.0
 
 .PHONY: obs-check
 obs-check: ## Check the Prometheus config and unit-test the alert rules (promtool, in Docker)
 	$(PROMTOOL) check config --syntax-only /p/prometheus.yml
 	$(PROMTOOL) check rules /p/rules/parallelf.yml
-	$(PROMTOOL) test rules /p/rules/parallelf_test.yml
+	$(PROMTOOL) test rules /p/tests/parallelf_test.yml
 
 .PHONY: verify-obs
 verify-obs: ## Every service scraped, dashboards provisioned, and ServiceDown fires when pf-cloudd stops (run after obs-up)

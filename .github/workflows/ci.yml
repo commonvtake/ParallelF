@@ -474,7 +474,7 @@ jobs:
       # Last: it stops pf-cloudd to prove the ServiceDown alert fires.
       - name: Observability (make obs-up, make verify-obs)
         run: |
-          make obs-up
+          make obs-up || { docker compose --env-file .env -f deploy/compose/compose.yaml --profile obs logs --tail 60 prometheus grafana; exit 1; }
           make verify-obs
 
       # Destructive, so after everything else: back up, delete the database

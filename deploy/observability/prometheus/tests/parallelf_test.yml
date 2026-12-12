@@ -1,6 +1,6 @@
-# promtool test rules deploy/observability/prometheus/rules/parallelf_test.yml
+# promtool test rules deploy/observability/prometheus/tests/parallelf_test.yml
 rule_files:
-  - parallelf.yml
+  - ../rules/parallelf.yml
 evaluation_interval: 15s
 
 tests:
