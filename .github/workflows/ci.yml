@@ -408,6 +408,13 @@ jobs:
           make obs-up
           make verify-obs
 
+      # Destructive, so after everything else: back up, delete the database
+      # volume, restore, and check that nothing was lost.
+      - name: Restore drill (make restore-drill)
+        run: |
+          sudo apt-get install -y --no-install-recommends age
+          make restore-drill
+
       - name: Compute host state
         if: always()
         run: |

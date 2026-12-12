@@ -177,6 +177,25 @@ verify-netguard: ## IDS canary, port scan, DNS anomaly, attribution, triage and 
 lab-targets: ## Build the educational targets in the mitigation matrix and run their exploit-checks (no network)
 	scripts/lab/run-targets.sh
 
+.PHONY: backup-key
+backup-key: ## Create an age key pair for backups (private key outside the repository) and print the recipient
+	@mkdir -p $(HOME)/.config/parallelf && chmod 700 $(HOME)/.config/parallelf
+	@test -f $(HOME)/.config/parallelf/backup.agekey || age-keygen -o $(HOME)/.config/parallelf/backup.agekey 2>/dev/null
+	@echo "Private key: $(HOME)/.config/parallelf/backup.agekey (keep a copy offline; it is the only way to restore)"
+	@echo "Add to .env: PF_BACKUP_AGE_RECIPIENT=$$(age-keygen -y $(HOME)/.config/parallelf/backup.agekey)"
+
+.PHONY: backup
+backup: ## Encrypted pg_dump of every schema into backups/<timestamp>/ (needs PF_BACKUP_AGE_RECIPIENT)
+	@scripts/ops/backup.sh
+
+.PHONY: restore
+restore: ## Restore BACKUP=backups/<timestamp> (needs PF_BACKUP_AGE_IDENTITY); see docs/runbooks/restore.md
+	@scripts/ops/restore.sh "$(BACKUP)"
+
+.PHONY: restore-drill
+restore-drill: ## Back up, destroy the database volume, restore, and prove nothing was lost (destructive)
+	@python3 scripts/dev/restore_drill.py
+
 .PHONY: obs-up
 obs-up: init ## Start Prometheus (localhost:9090) and Grafana (localhost:3001) next to the stack
 	$(COMPOSE) --profile obs up --detach prometheus grafana

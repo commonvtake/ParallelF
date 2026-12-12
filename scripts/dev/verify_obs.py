@@ -63,6 +63,18 @@ def compose(*args: str) -> None:
     subprocess.run([*COMPOSE, *args], cwd=ROOT, check=True, capture_output=True)
 
 
+def healthy(service: str) -> bool:
+    ids = subprocess.run(
+        [*COMPOSE, "ps", "-q", service], cwd=ROOT, capture_output=True, text=True
+    ).stdout.split()
+    out = subprocess.run(
+        ["docker", "inspect", "--format", "{{.State.Health.Status}}", *ids],
+        capture_output=True,
+        text=True,
+    )
+    return bool(ids) and out.stdout.strip() == "healthy"
+
+
 def service_down_alert(state: str) -> bool:
     alerts = get(f"{PROMETHEUS}/api/v1/alerts")["data"]["alerts"]
     return any(
@@ -145,7 +157,8 @@ def main() -> None:
         took = wait("ServiceDown for cloud to fire", lambda: service_down_alert("firing"), 240, 5)
         v.ok(f"pf-cloudd stopped: ServiceDown fired after {took:.0f}s")
     finally:
-        compose("up", "--detach", "--wait", "cloud")  # returns once pf-cloudd is healthy again
+        compose("start", "cloud")
+    wait("pf-cloudd healthy", lambda: healthy("cloud"), 120)
     took = wait(
         "ServiceDown to resolve",
         lambda: not service_down_alert("firing") and not service_down_alert("pending"),
