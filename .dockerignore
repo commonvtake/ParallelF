@@ -18,3 +18,4 @@ bin
 .env.*
 !.env.example
 coverage.out
+services/netguard-sensor
