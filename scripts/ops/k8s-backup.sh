@@ -3,8 +3,11 @@
 # streamed through age, plus a manifest; then old backups are pruned.
 # Same file layout as scripts/ops/backup.sh, so scripts/ops/restore.sh
 # restores either.
-set -eu
+set -euo pipefail   # a failed pg_dump must fail the backup, not leave an empty file
 : "${PF_BACKUP_AGE_RECIPIENT:?}"
+# A new pod joins the NetworkPolicy sets a few seconds after it starts.
+for _ in $(seq 60); do pg_isready -t 2 >/dev/null 2>&1 && break; sleep 1; done
+pg_isready -t 5
 dir="${PF_BACKUP_DIR:-/backups}/$(date -u +%Y%m%dT%H%M%SZ)"
 mkdir -p "$dir"
 schemas="core cloud vpn netguard lab ai"
