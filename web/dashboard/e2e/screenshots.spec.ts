@@ -46,7 +46,7 @@ async function firstId(page: Page, apiPath: string): Promise<string | undefined>
 
 test("dashboard screenshots", async ({ page }) => {
   test.skip(!DIR, "set PF_SCREENSHOT_DIR to take screenshots");
-  test.setTimeout(300_000);
+  test.setTimeout(600_000);
   await signIn(page, OWNER);
 
   const suffix = Date.now().toString(36);
@@ -67,6 +67,12 @@ test("dashboard screenshots", async ({ page }) => {
     network_id: network.id,
   });
 
+  const lab = await bff<{ id: string; name: string }>(page, "POST", "lab/environments", {
+    name: `demo-lab-${suffix}`.slice(0, 24),
+    project_id: project.id,
+    ttl_seconds: 1800,
+  });
+
   try {
     await page.goto(`/cloud/workloads/${vm.id}`);
     await expect(page.getByRole("heading", { level: 2, name: new RegExp(vm.name) })).toContainText(
@@ -75,43 +81,43 @@ test("dashboard screenshots", async ({ page }) => {
         timeout: 180_000,
       },
     );
-    await page.waitForTimeout(15_000); // let the first metrics arrive
-    await page.reload();
-    await shot(page, "cloud-workload");
 
     await page.goto("/");
     await expect(page.getByText("All components operational")).toBeVisible();
     await shot(page, "overview");
 
-    await page.goto("/cloud");
-    await shot(page, "cloud");
     await page.goto("/vpn");
     await shot(page, "vpn");
     await page.goto("/network");
     await shot(page, "network");
-
     const incident = await firstId(page, "network/incidents");
     if (incident) {
       await page.goto(`/network/incidents/${incident}`);
       await shot(page, "network-incident");
     }
-
-    await page.goto("/lab");
-    await shot(page, "lab");
-    const environment = await firstId(page, "lab/environments");
-    if (environment) {
-      await page.goto(`/lab/environments/${environment}`);
-      await shot(page, "lab-environment");
-    }
-
-    await page.goto("/ai");
-    await shot(page, "ai");
     const investigation = await firstId(page, "ai/investigations");
     if (investigation) {
       await page.goto(`/ai/investigations/${investigation}`);
       await shot(page, "ai-investigation");
     }
+
+    // The lab environment is READY only once the sensor has seen its probe fail to get out.
+    await expect
+      .poll(async () => (await bff<{ state: string }>(page, "GET", `lab/environments/${lab.id}`)).state, {
+        timeout: 300_000,
+        intervals: [5_000],
+      })
+      .toBe("READY");
+    await page.goto("/lab");
+    await shot(page, "lab");
+    await page.goto(`/lab/environments/${lab.id}`);
+    await shot(page, "lab-environment");
+
+    // By now the VM has run for a few minutes: enough points for its charts.
+    await page.goto(`/cloud/workloads/${vm.id}?window=15m`);
+    await shot(page, "cloud-workload");
   } finally {
+    await bff(page, "DELETE", `lab/environments/${lab.id}?confirm=${lab.name}`).catch(() => undefined);
     await bff(page, "DELETE", `cloud/workloads/${vm.id}?confirm=${vm.name}`).catch(() => undefined);
     await expect
       .poll(async () => (await bff<{ state: string }>(page, "GET", `cloud/workloads/${vm.id}`)).state, {
