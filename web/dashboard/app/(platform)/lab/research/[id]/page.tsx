@@ -45,7 +45,9 @@ export default async function ExperimentPage({ params }: { params: Promise<{ id:
         <div className="space-y-6">
           <Card title={x.data.title}>
             <p className="mb-4 flex flex-wrap items-center gap-2 text-xs text-slate-600">
-              <StatusBadge tone={x.data.status === "concluded" ? "ok" : "warn"}>{stateLabel(x.data.status)}</StatusBadge>
+              <StatusBadge tone={x.data.status === "concluded" ? "ok" : "warn"}>
+                {stateLabel(x.data.status)}
+              </StatusBadge>
               {x.data.technique}
               {x.data.target_id ? (
                 <>
@@ -83,13 +85,19 @@ export default async function ExperimentPage({ params }: { params: Promise<{ id:
                   <li key={f.id} data-testid={`finding-${f.id}`} className="py-3 text-sm">
                     <span className="flex flex-wrap items-center gap-2 font-medium text-slate-900">
                       {f.title}
-                      {f.cwe ? <span className="font-mono text-xs font-normal text-slate-600">{f.cwe}</span> : null}
+                      {f.cwe ? (
+                        <span className="font-mono text-xs font-normal text-slate-600">{f.cwe}</span>
+                      ) : null}
                       <StatusBadge tone={severityTone(f.severity)}>{stateLabel(f.severity)}</StatusBadge>
                       <StatusBadge tone={findingTone(f.status)}>{stateLabel(f.status)}</StatusBadge>
                     </span>
                     <p className="mt-1 whitespace-pre-wrap text-slate-700">{f.description}</p>
-                    {f.mitigation ? <p className="mt-1 text-xs text-slate-600">Mitigation: {f.mitigation}</p> : null}
-                    {f.verification ? <p className="mt-1 text-xs text-slate-600">Verified: {f.verification}</p> : null}
+                    {f.mitigation ? (
+                      <p className="mt-1 text-xs text-slate-600">Mitigation: {f.mitigation}</p>
+                    ) : null}
+                    {f.verification ? (
+                      <p className="mt-1 text-xs text-slate-600">Verified: {f.verification}</p>
+                    ) : null}
                     {canRecord ? <FindingAdvance finding={f} /> : null}
                   </li>
                 ))}

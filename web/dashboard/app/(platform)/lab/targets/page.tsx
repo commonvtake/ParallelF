@@ -31,9 +31,15 @@ export default async function TargetsPage() {
               <caption className="sr-only">Targets</caption>
               <thead className="text-xs text-slate-500 uppercase">
                 <tr>
-                  <th scope="col" className="py-2 pr-4 font-medium">Target</th>
-                  <th scope="col" className="py-2 pr-4 font-medium">Weakness</th>
-                  <th scope="col" className="py-2 pr-4 font-medium">Sources (SHA-256)</th>
+                  <th scope="col" className="py-2 pr-4 font-medium">
+                    Target
+                  </th>
+                  <th scope="col" className="py-2 pr-4 font-medium">
+                    Weakness
+                  </th>
+                  <th scope="col" className="py-2 pr-4 font-medium">
+                    Sources (SHA-256)
+                  </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -59,8 +65,9 @@ export default async function TargetsPage() {
           </div>
         )}
         <p className="mt-3 text-xs text-slate-500">
-          <code className="font-mono">make lab-targets</code> builds every target four ways (no mitigations, distro
-          defaults, hardened, AddressSanitizer) in a container with no network and writes the mitigation matrix.
+          <code className="font-mono">make lab-targets</code> builds every target four ways (no mitigations,
+          distro defaults, hardened, AddressSanitizer) in a container with no network and writes the
+          mitigation matrix.
         </p>
       </Card>
     </>

@@ -788,6 +788,218 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/lab/targets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List educational targets
+         * @description Self-written vulnerable programs, each pinned by the SHA-256 of its sources.
+         */
+        get: operations["listLabTargets"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/lab/environments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List lab environments
+         * @description Active environments; `include=ended` adds destroyed and failed ones.
+         */
+        get: operations["listLabEnvironments"];
+        put?: never;
+        /**
+         * Start a lab environment
+         * @description Requires `lab.environments.manage` and a healthy NetGuard sensor (otherwise 409 `lab-sensor-unhealthy`). The environment becomes READY only after its isolation has been verified from NetGuard telemetry.
+         */
+        post: operations["createLabEnvironment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/lab/environments/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ResourceID"];
+            };
+            cookie?: never;
+        };
+        /** Get a lab environment */
+        get: operations["getLabEnvironment"];
+        put?: never;
+        post?: never;
+        /**
+         * Destroy a lab environment
+         * @description Requires `lab.environments.manage` and `confirm` equal to its name. Deletes its VMs and network.
+         */
+        delete: operations["destroyLabEnvironment"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/lab/experiments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List experiments */
+        get: operations["listLabExperiments"];
+        put?: never;
+        /**
+         * Record an experiment
+         * @description Requires `lab.findings.manage`. Naming a target pins its sources' SHA-256.
+         */
+        post: operations["createLabExperiment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/lab/experiments/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ResourceID"];
+            };
+            cookie?: never;
+        };
+        /** Get an experiment with its findings */
+        get: operations["getLabExperiment"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Record observations or conclude
+         * @description Requires `lab.findings.manage`. A concluded experiment states its result and is closed.
+         */
+        patch: operations["updateLabExperiment"];
+        trace?: never;
+    };
+    "/api/v1/lab/experiments/{id}/findings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ResourceID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Record a finding
+         * @description Requires `lab.findings.manage`.
+         */
+        post: operations["createLabFinding"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/lab/findings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List findings */
+        get: operations["listLabFindings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/lab/findings/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ResourceID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Move a finding forward
+         * @description Requires `lab.findings.manage`. open → mitigated (with a mitigation) → verified (with how it was verified).
+         */
+        patch: operations["advanceLabFinding"];
+        trace?: never;
+    };
+    "/api/v1/lab/audit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the Security Lab audit trail
+         * @description Newest first. Requires `lab.audit.read`.
+         */
+        get: operations["listLabAudit"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/lab/audit/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Verify the Security Lab audit chain
+         * @description Requires `lab.audit.read`.
+         */
+        get: operations["verifyLabAudit"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/ai/info": {
         parameters: {
             query?: never;
@@ -1503,6 +1715,7 @@ export interface components {
                 env?: {
                     [key: string]: string;
                 };
+                boot_script?: string;
             };
             created_by: string;
             /** Format: date-time */
@@ -1513,6 +1726,11 @@ export interface components {
             state_changed_at: string;
             /** Format: date-time */
             deleted_at?: string;
+            /**
+             * Format: date-time
+             * @description When pf-cloudd deletes the workload on its own (always set on lab networks).
+             */
+            expires_at?: string;
         };
         WorkloadList: {
             items: components["schemas"]["Workload"][];
@@ -1534,6 +1752,10 @@ export interface components {
             env?: {
                 [key: string]: string;
             };
+            /** @description Shell script a VM runs once at first boot (cloud-init runcmd). VMs only. */
+            boot_script?: string;
+            /** @description Delete the workload this long after creation. Lab workloads always get one, at most 24 h. */
+            lifetime_seconds?: number;
         };
         WorkloadEvent: {
             id: number;
@@ -2039,6 +2261,187 @@ export interface components {
             duration: string;
             /** @description Who authorised this discovery, and why. */
             authorization_note: string;
+        };
+        LabTarget: {
+            id: string;
+            title: string;
+            cwe: string[];
+            vuln_sha256: string;
+            fixed_sha256: string;
+            source_path: string;
+            has_fuzzer: boolean;
+            exploit_check: string[] | null;
+        };
+        LabTargetList: {
+            items: components["schemas"]["LabTarget"][];
+        };
+        LabIsolationCheck: {
+            probe: string;
+            observed: number;
+            replies: number;
+            passed: boolean;
+            detail: string;
+        };
+        LabWorkload: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            role: string;
+            ip: string;
+            state: string;
+        };
+        LabEnvironment: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** Format: uuid */
+            project_id: string;
+            profile: string;
+            /** @enum {string} */
+            state: "REQUESTED" | "PROVISIONING" | "VERIFYING" | "READY" | "DESTROYING" | "DESTROYED" | "FAILED";
+            status_message: string;
+            failure?: string;
+            ttl_seconds: number;
+            /** Format: date-time */
+            expires_at: string;
+            network_id?: string;
+            cidr?: string;
+            workloads: components["schemas"]["LabWorkload"][];
+            isolation: {
+                /** @enum {string} */
+                status: "pending" | "passed" | "failed";
+                checks: components["schemas"]["LabIsolationCheck"][] | null;
+                /** Format: date-time */
+                verified_at?: string;
+                alerts?: string[];
+            };
+            created_by: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+            /** Format: date-time */
+            state_since: string;
+            /** Format: date-time */
+            ended_at?: string;
+        };
+        LabEnvironmentList: {
+            items: components["schemas"]["LabEnvironment"][];
+        };
+        LabEnvironmentCreate: {
+            name: string;
+            /** Format: uuid */
+            project_id: string;
+            /**
+             * @default isolated-vm
+             * @enum {string}
+             */
+            profile: "isolated-vm";
+            /** @default 14400 */
+            ttl_seconds: number;
+        };
+        LabExperiment: {
+            /** Format: uuid */
+            id: string;
+            title: string;
+            environment_id?: string;
+            target_id?: string;
+            target_sha256?: string;
+            /** @enum {string} */
+            technique: "static-analysis" | "dynamic-analysis" | "fuzzing" | "sanitizer-run" | "mitigation-test" | "server-validation" | "network-observation" | "isolation-test";
+            hypothesis: string;
+            method: string;
+            observations: string;
+            result: string;
+            /** @enum {string} */
+            status: "open" | "concluded";
+            created_by: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+            finding_count: number;
+        };
+        LabExperimentList: {
+            items: components["schemas"]["LabExperiment"][];
+        };
+        LabExperimentDetail: {
+            /** Format: uuid */
+            id: string;
+            title: string;
+            environment_id?: string;
+            target_id?: string;
+            target_sha256?: string;
+            /** @enum {string} */
+            technique: "static-analysis" | "dynamic-analysis" | "fuzzing" | "sanitizer-run" | "mitigation-test" | "server-validation" | "network-observation" | "isolation-test";
+            hypothesis: string;
+            method: string;
+            observations: string;
+            result: string;
+            /** @enum {string} */
+            status: "open" | "concluded";
+            created_by: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+            finding_count: number;
+            findings: components["schemas"]["LabFinding"][];
+        };
+        LabExperimentCreate: {
+            title: string;
+            /** Format: uuid */
+            environment_id?: string;
+            target_id?: string;
+            /** @enum {string} */
+            technique: "static-analysis" | "dynamic-analysis" | "fuzzing" | "sanitizer-run" | "mitigation-test" | "server-validation" | "network-observation" | "isolation-test";
+            hypothesis: string;
+            method: string;
+        };
+        LabExperimentUpdate: {
+            observations?: string;
+            result?: string;
+            /** @enum {string} */
+            status?: "concluded";
+        };
+        LabFinding: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            experiment_id: string;
+            title: string;
+            cwe?: string;
+            /** @enum {string} */
+            severity: "info" | "low" | "medium" | "high" | "critical";
+            cvss_vector?: string;
+            description: string;
+            mitigation: string;
+            verification: string;
+            /** @enum {string} */
+            status: "open" | "mitigated" | "verified";
+            created_by: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        LabFindingList: {
+            items: components["schemas"]["LabFinding"][];
+        };
+        LabFindingCreate: {
+            title: string;
+            cwe?: string;
+            /** @enum {string} */
+            severity: "info" | "low" | "medium" | "high" | "critical";
+            cvss_vector?: string;
+            description: string;
+            mitigation?: string;
+        };
+        LabFindingUpdate: {
+            /** @enum {string} */
+            status: "mitigated" | "verified";
+            mitigation?: string;
+            verification?: string;
         };
     };
     responses: {
@@ -3299,6 +3702,377 @@ export interface operations {
         };
     };
     verifyNetworkAudit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The verification result. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditVerification"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    listLabTargets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Targets. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LabTargetList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    listLabEnvironments: {
+        parameters: {
+            query?: {
+                include?: "ended";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Environments. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LabEnvironmentList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    createLabEnvironment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LabEnvironmentCreate"];
+            };
+        };
+        responses: {
+            /** @description The requested environment. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LabEnvironment"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    getLabEnvironment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ResourceID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The environment. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LabEnvironment"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    destroyLabEnvironment: {
+        parameters: {
+            query: {
+                /** @description The resource's name, repeated to confirm a destructive operation. */
+                confirm: components["parameters"]["Confirm"];
+            };
+            header?: never;
+            path: {
+                id: components["parameters"]["ResourceID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The environment, now destroying. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LabEnvironment"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            428: components["responses"]["ConfirmationRequired"];
+        };
+    };
+    listLabExperiments: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Experiments. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LabExperimentList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    createLabExperiment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LabExperimentCreate"];
+            };
+        };
+        responses: {
+            /** @description The experiment. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LabExperiment"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    getLabExperiment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ResourceID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The experiment. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LabExperimentDetail"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updateLabExperiment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ResourceID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LabExperimentUpdate"];
+            };
+        };
+        responses: {
+            /** @description The experiment. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LabExperiment"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    createLabFinding: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ResourceID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LabFindingCreate"];
+            };
+        };
+        responses: {
+            /** @description The finding. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LabFinding"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    listLabFindings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Findings. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LabFindingList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    advanceLabFinding: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ResourceID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LabFindingUpdate"];
+            };
+        };
+        responses: {
+            /** @description The finding. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LabFinding"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    listLabAudit: {
+        parameters: {
+            query?: {
+                resource_type?: string;
+                resource_id?: string;
+                limit?: number;
+                before?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of entries. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditPage"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    verifyLabAudit: {
         parameters: {
             query?: never;
             header?: never;

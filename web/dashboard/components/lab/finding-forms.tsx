@@ -105,7 +105,10 @@ export function FindingAdvance({ finding }: { finding: Pick<LabFinding, "id" | "
   const field = next === "mitigated" ? "mitigation" : "verification";
   function submit(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
-    const body: LabFindingUpdate = { status: next ?? "mitigated", [field]: text(new FormData(event.currentTarget), field) };
+    const body: LabFindingUpdate = {
+      status: next ?? "mitigated",
+      [field]: text(new FormData(event.currentTarget), field),
+    };
     void send(`lab/findings/${finding.id}`, "PATCH", body);
   }
   return (

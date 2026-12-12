@@ -60,7 +60,13 @@ export function EnvironmentCreate({ projects }: { projects: readonly Pick<Projec
     <form onSubmit={(event) => void submit(event)} className="grid gap-3 sm:grid-cols-3">
       <label className="block text-sm font-medium text-slate-700">
         Name
-        <input name="name" required pattern={ENVIRONMENT_NAME.source} placeholder="fuzz-01" className={FIELD} />
+        <input
+          name="name"
+          required
+          pattern={ENVIRONMENT_NAME.source}
+          placeholder="fuzz-01"
+          className={FIELD}
+        />
       </label>
       <label className="block text-sm font-medium text-slate-700">
         Project

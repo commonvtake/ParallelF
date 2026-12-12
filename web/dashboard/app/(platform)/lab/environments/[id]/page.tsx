@@ -48,7 +48,9 @@ export default async function EnvironmentPage({ params }: { params: Promise<{ id
             <dl>
               <Row label="State">
                 <span className="flex flex-wrap items-center gap-2">
-                  <StatusBadge tone={environmentTone(env.data.state)}>{stateLabel(env.data.state)}</StatusBadge>
+                  <StatusBadge tone={environmentTone(env.data.state)}>
+                    {stateLabel(env.data.state)}
+                  </StatusBadge>
                   <span data-testid="environment-status">{env.data.status_message}</span>
                 </span>
               </Row>
@@ -71,7 +73,12 @@ export default async function EnvironmentPage({ params }: { params: Promise<{ id
             </dl>
             {canManage && !["DESTROYING", "DESTROYED"].includes(env.data.state) ? (
               <div className="mt-4">
-                <ConfirmDelete noun="environment" name={env.data.name} path={`lab/environments/${env.data.id}`} verb="Destroy" />
+                <ConfirmDelete
+                  noun="environment"
+                  name={env.data.name}
+                  path={`lab/environments/${env.data.id}`}
+                  verb="Destroy"
+                />
               </div>
             ) : null}
           </Card>
@@ -87,7 +94,8 @@ export default async function EnvironmentPage({ params }: { params: Promise<{ id
                       {w.name}
                     </Link>{" "}
                     <span className="text-slate-600">
-                      {w.role} · <span className="font-mono">{w.ip || "no address yet"}</span> · {stateLabel(w.state)}
+                      {w.role} · <span className="font-mono">{w.ip || "no address yet"}</span> ·{" "}
+                      {stateLabel(w.state)}
                     </span>
                   </li>
                 ))}
@@ -97,8 +105,12 @@ export default async function EnvironmentPage({ params }: { params: Promise<{ id
 
           <Card title="Isolation">
             <p className="mb-3 flex items-center gap-2 text-sm">
-              <StatusBadge tone={isolationTone(env.data.isolation.status)}>{stateLabel(env.data.isolation.status)}</StatusBadge>
-              {env.data.isolation.verified_at ? `verified ${formatTimestamp(env.data.isolation.verified_at)}` : null}
+              <StatusBadge tone={isolationTone(env.data.isolation.status)}>
+                {stateLabel(env.data.isolation.status)}
+              </StatusBadge>
+              {env.data.isolation.verified_at
+                ? `verified ${formatTimestamp(env.data.isolation.verified_at)}`
+                : null}
             </p>
             {(env.data.isolation.checks ?? []).length === 0 ? (
               <p className="text-sm text-slate-600">The probe has not reported yet.</p>
@@ -107,20 +119,32 @@ export default async function EnvironmentPage({ params }: { params: Promise<{ id
                 <caption className="sr-only">Isolation checks</caption>
                 <thead className="text-xs text-slate-500 uppercase">
                   <tr>
-                    <th scope="col" className="py-2 pr-4 font-medium">Attempt</th>
-                    <th scope="col" className="py-2 pr-4 font-medium">Seen by sensor</th>
-                    <th scope="col" className="py-2 pr-4 font-medium">Replies</th>
-                    <th scope="col" className="py-2 pr-4 font-medium">Verdict</th>
+                    <th scope="col" className="py-2 pr-4 font-medium">
+                      Attempt
+                    </th>
+                    <th scope="col" className="py-2 pr-4 font-medium">
+                      Seen by sensor
+                    </th>
+                    <th scope="col" className="py-2 pr-4 font-medium">
+                      Replies
+                    </th>
+                    <th scope="col" className="py-2 pr-4 font-medium">
+                      Verdict
+                    </th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {(env.data.isolation.checks ?? []).map((c) => (
                     <tr key={c.probe} data-testid={`check-${c.probe}`}>
-                      <th scope="row" className="py-2 pr-4 font-mono font-normal">{c.probe}</th>
+                      <th scope="row" className="py-2 pr-4 font-mono font-normal">
+                        {c.probe}
+                      </th>
                       <td className="py-2 pr-4 tabular-nums">{c.observed}</td>
                       <td className="py-2 pr-4 tabular-nums">{c.replies}</td>
                       <td className="py-2 pr-4">
-                        <StatusBadge tone={c.passed ? "ok" : "down"}>{c.passed ? "blocked" : "breach"}</StatusBadge>
+                        <StatusBadge tone={c.passed ? "ok" : "down"}>
+                          {c.passed ? "blocked" : "breach"}
+                        </StatusBadge>
                         <span className="block text-xs text-slate-600">{c.detail}</span>
                       </td>
                     </tr>

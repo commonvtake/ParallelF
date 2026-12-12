@@ -7,7 +7,13 @@ import { Card, PageHeader } from "@/components/page-header";
 import { LAB_TABS, SectionTabs } from "@/components/section-tabs";
 import { StatusBadge } from "@/components/status-badge";
 import { gatewayGet, redirectIfUnauthorized } from "@/lib/api/gateway";
-import type { LabEnvironmentList, LabExperimentList, LabFindingList, LabTargetList, Me } from "@/lib/api/types";
+import type {
+  LabEnvironmentList,
+  LabExperimentList,
+  LabFindingList,
+  LabTargetList,
+  Me,
+} from "@/lib/api/types";
 import { stateLabel } from "@/lib/cloud";
 import { formatTimestamp } from "@/lib/format";
 import { findingTone } from "@/lib/lab";
@@ -46,10 +52,15 @@ export default async function ResearchPage() {
               {experiments.data.items.map((x) => (
                 <li key={x.id} data-testid={`experiment-${x.id}`} className="py-3 text-sm">
                   <span className="flex flex-wrap items-center gap-2">
-                    <Link href={`/lab/research/${x.id}`} className="font-medium text-slate-900 hover:underline">
+                    <Link
+                      href={`/lab/research/${x.id}`}
+                      className="font-medium text-slate-900 hover:underline"
+                    >
                       {x.title}
                     </Link>
-                    <StatusBadge tone={x.status === "concluded" ? "ok" : "warn"}>{stateLabel(x.status)}</StatusBadge>
+                    <StatusBadge tone={x.status === "concluded" ? "ok" : "warn"}>
+                      {stateLabel(x.status)}
+                    </StatusBadge>
                   </span>
                   <span className="mt-1 block text-xs text-slate-600">
                     {x.technique}
@@ -72,7 +83,10 @@ export default async function ResearchPage() {
               {findings.data.items.map((f) => (
                 <li key={f.id} className="py-3 text-sm">
                   <span className="flex flex-wrap items-center gap-2">
-                    <Link href={`/lab/research/${f.experiment_id}`} className="font-medium text-slate-900 hover:underline">
+                    <Link
+                      href={`/lab/research/${f.experiment_id}`}
+                      className="font-medium text-slate-900 hover:underline"
+                    >
                       {f.title}
                     </Link>
                     {f.cwe ? <span className="font-mono text-xs text-slate-600">{f.cwe}</span> : null}
