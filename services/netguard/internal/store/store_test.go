@@ -228,12 +228,35 @@ func TestAttributionFromCloudAndVPNEvents(t *testing.T) {
 	insert("vpn", "pf.vpn.evt.device.created", fmt.Sprintf(`{"deviceId":%q,"name":"laptop","ownerSubject":"sub-x","ownerName":"alice","address":"10.255.3.%d","createdAt":%q}`,
 		devID, time.Now().UnixNano()%250+1, ts))
 
+	// Other packages' tests write to the same outboxes concurrently, so
+	// drain, consume again, and check that our rows were applied once.
+	for _, src := range []string{"cloud", "vpn"} {
+		for range 20 {
+			res, err := s.Consume(ctx, src)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if res.Applied+res.Skipped == 0 {
+				break
+			}
+		}
+	}
 	for _, src := range []string{"cloud", "vpn"} {
 		if _, err := s.Consume(ctx, src); err != nil {
 			t.Fatal(err)
 		}
-		if again, err := s.Consume(ctx, src); err != nil || again.Applied != 0 {
-			t.Fatalf("consumption must be exactly once: %+v %v", again, err)
+	}
+	for _, entity := range []string{wlID, devID, netID} {
+		var n int
+		if err := conn.QueryRow(ctx, `SELECT count(*) FROM netguard.attributions WHERE entity_id = $1`, entity).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		want := 1
+		if entity == netID {
+			want = 0 // lab networks have no gateway address
+		}
+		if n != want {
+			t.Fatalf("attributions of %s: %d, want %d (consumption must be exactly once)", entity, n, want)
 		}
 	}
 

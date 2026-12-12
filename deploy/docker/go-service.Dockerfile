@@ -21,6 +21,7 @@ COPY services/core ./services/core
 COPY services/gateway ./services/gateway
 COPY services/cloud ./services/cloud
 COPY services/vpn ./services/vpn
+COPY services/netguard ./services/netguard
 
 ARG SERVICE
 ARG BINARY=
