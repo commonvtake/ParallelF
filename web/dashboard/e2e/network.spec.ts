@@ -38,7 +38,7 @@ test("an owner cannot issue a scope outside ParallelF's networks", async ({ page
   await page.getByLabel("Networks (CIDRs)").fill("192.168.1.0/24");
   await page.getByLabel("Authorization").fill("Trying a range the platform does not own.");
   await page.getByRole("button", { name: "Issue scope" }).click();
-  await expect(page.getByRole("alert")).toContainText(/not inside a ParallelF network|sign-in/);
+  await expect(page.getByText("192.168.1.0/24 is not inside a ParallelF network")).toBeVisible();
 });
 
 test("a viewer sees alerts but cannot triage, issue scopes or read the audit trail", async ({ page }) => {
