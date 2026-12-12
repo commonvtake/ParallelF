@@ -11,7 +11,7 @@ import (
 )
 
 func TestRoleModel(t *testing.T) {
-	want := []string{"admin", "analyst", "lab-researcher", "operator", "owner", "viewer"}
+	want := []string{"admin", "analyst", "lab-researcher", "lab-service", "operator", "owner", "viewer"}
 	if got := Roles(); !reflect.DeepEqual(got, want) {
 		t.Fatalf("Roles() = %v, want %v", got, want)
 	}
@@ -44,8 +44,9 @@ func TestAllowedDeniesByDefault(t *testing.T) {
 
 func TestPermissionsForIsSortedUnion(t *testing.T) {
 	got := PermissionsFor([]string{"viewer", "analyst", "unknown"})
-	want := []string{"cloud.audit.read", "cloud.resources.read", "core.projects.read", "network.alerts.triage",
-		"network.audit.read", "network.resources.read", "system.status.read", "vpn.audit.read", "vpn.devices.use", "vpn.resources.read"}
+	want := []string{"cloud.audit.read", "cloud.resources.read", "core.projects.read", "lab.resources.read",
+		"network.alerts.triage", "network.audit.read", "network.resources.read", "system.status.read", "vpn.audit.read",
+		"vpn.devices.use", "vpn.resources.read"}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("PermissionsFor = %v, want %v", got, want)
 	}
@@ -86,12 +87,13 @@ func TestRequire(t *testing.T) {
 
 func TestCloudRoleModel(t *testing.T) {
 	cases := map[string][]string{
-		CloudResourcesRead:   {"admin", "analyst", "lab-researcher", "operator", "owner", "viewer"},
+		CloudResourcesRead:   {"admin", "analyst", "lab-researcher", "lab-service", "operator", "owner", "viewer"},
 		CloudWorkloadsManage: {"admin", "operator", "owner"},
 		CloudNetworksManage:  {"admin", "operator", "owner"},
 		CloudNodesManage:     {"admin", "owner"},
 		CloudQuotasManage:    {"admin", "owner"},
 		CloudAuditRead:       {"admin", "analyst", "owner"},
+		CloudLabProvision:    {"lab-service"},
 		VPNResourcesRead:     {"admin", "analyst", "lab-researcher", "operator", "owner", "viewer"},
 		VPNDevicesUse:        {"admin", "analyst", "lab-researcher", "operator", "owner"},
 		VPNDevicesManage:     {"admin", "owner"},
@@ -109,5 +111,31 @@ func TestCloudRoleModel(t *testing.T) {
 		if !reflect.DeepEqual(got, want) {
 			t.Errorf("%s granted to %v, want %v", perm, got, want)
 		}
+	}
+}
+
+func TestRequireAny(t *testing.T) {
+	h := httpx.Chain(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	}), RequireAny(CloudNetworksManage, CloudLabProvision))
+	for role, want := range map[string]int{"owner": http.StatusNoContent, "lab-service": http.StatusNoContent, "viewer": http.StatusForbidden} {
+		req := httptest.NewRequest(http.MethodPost, "/", nil)
+		req = req.WithContext(authn.WithPrincipal(req.Context(), &authn.Principal{Subject: "s", Roles: []string{role}}))
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != want {
+			t.Errorf("%s: %d, want %d", role, rec.Code, want)
+		}
+	}
+}
+
+func TestLabServiceIsNarrow(t *testing.T) {
+	for _, perm := range []string{CloudWorkloadsManage, CloudNetworksManage, CloudNodesManage, VPNPoliciesManage, NetworkScopesManage} {
+		if Allowed([]string{"lab-service"}, perm) {
+			t.Errorf("lab-service must not grant %s", perm)
+		}
+	}
+	if !Allowed([]string{"lab-service"}, CloudLabProvision) || Allowed([]string{"owner"}, CloudLabProvision) {
+		t.Error("only the lab service account provisions through cloud.lab.provision")
 	}
 }

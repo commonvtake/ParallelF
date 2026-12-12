@@ -21,7 +21,11 @@
       "network.alerts.triage",
       "network.scopes.manage",
       "network.sensors.manage",
-      "network.audit.read"
+      "network.audit.read",
+      "lab.environments.manage",
+      "lab.resources.read",
+      "lab.findings.manage",
+      "lab.audit.read"
     ],
     "admin": [
       "system.status.read",
@@ -44,7 +48,11 @@
       "network.alerts.triage",
       "network.scopes.manage",
       "network.sensors.manage",
-      "network.audit.read"
+      "network.audit.read",
+      "lab.resources.read",
+      "lab.environments.manage",
+      "lab.findings.manage",
+      "lab.audit.read"
     ],
     "operator": [
       "system.status.read",
@@ -54,7 +62,8 @@
       "cloud.networks.manage",
       "vpn.resources.read",
       "vpn.devices.use",
-      "network.resources.read"
+      "network.resources.read",
+      "lab.resources.read"
     ],
     "analyst": [
       "system.status.read",
@@ -66,7 +75,8 @@
       "vpn.audit.read",
       "network.resources.read",
       "network.alerts.triage",
-      "network.audit.read"
+      "network.audit.read",
+      "lab.resources.read"
     ],
     "lab-researcher": [
       "system.status.read",
@@ -74,14 +84,26 @@
       "cloud.resources.read",
       "vpn.resources.read",
       "vpn.devices.use",
-      "network.resources.read"
+      "network.resources.read",
+      "lab.resources.read",
+      "lab.environments.manage",
+      "lab.findings.manage",
+      "lab.audit.read"
     ],
     "viewer": [
       "system.status.read",
       "core.projects.read",
       "cloud.resources.read",
       "vpn.resources.read",
-      "network.resources.read"
+      "network.resources.read",
+      "lab.resources.read"
+    ],
+    "lab-service": [
+      "cloud.resources.read",
+      "cloud.lab.provision",
+      "core.projects.read",
+      "network.resources.read",
+      "network.alerts.triage"
     ]
   }
 }

@@ -177,6 +177,7 @@ type Network struct {
 type WorkloadSpec struct {
 	SSHAuthorizedKeys []string          `json:"ssh_authorized_keys,omitempty"`
 	Env               map[string]string `json:"env,omitempty"`
+	BootScript        string            `json:"boot_script,omitempty"`
 }
 
 // Workload is a VM or container.
@@ -210,6 +211,8 @@ type Workload struct {
 	UpdatedAt          time.Time    `json:"updated_at"`
 	StateChangedAt     time.Time    `json:"state_changed_at"`
 	DeletedAt          *time.Time   `json:"deleted_at,omitempty"`
+	// ExpiresAt is when pf-cloudd deletes the workload on its own.
+	ExpiresAt *time.Time `json:"expires_at,omitempty"`
 }
 
 // Resources returns the workload's reservation.

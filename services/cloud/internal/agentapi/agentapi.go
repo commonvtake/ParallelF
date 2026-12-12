@@ -245,7 +245,7 @@ func Render(nodeID string, desired domain.HostDesiredState) (cloudagent.SyncResp
 			seed, err := cloudinit.Render(cloudinit.Input{
 				WorkloadID: w.ID, Hostname: w.Name, TemplateConfig: d.Template.CloudConfig,
 				SSHAuthorizedKeys: w.Spec.SSHAuthorizedKeys, StaticNetwork: d.Template.StaticNetwork,
-				MAC: w.MAC, IP: ip, Prefix: prefix, Gateway: gateway,
+				MAC: w.MAC, IP: ip, Prefix: prefix, Gateway: gateway, BootScript: w.Spec.BootScript,
 			})
 			if err != nil {
 				return cloudagent.SyncResponse{}, fmt.Errorf("workload %s cloud-init: %w", w.ID, err)

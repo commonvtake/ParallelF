@@ -87,14 +87,17 @@ func (a *API) Register(mux *http.ServeMux, authenticate httpx.Middleware) {
 	handle("GET "+base+"/templates", authz.CloudResourcesRead, a.listTemplates)
 
 	handle("GET "+base+"/networks", authz.CloudResourcesRead, a.listNetworks)
-	handle("POST "+base+"/networks", authz.CloudNetworksManage, a.createNetwork)
+	labOr := func(pattern, permission string, h http.HandlerFunc) {
+		mux.Handle(pattern, httpx.Chain(h, authenticate, authz.RequireAny(permission, authz.CloudLabProvision)))
+	}
+	labOr("POST "+base+"/networks", authz.CloudNetworksManage, a.createNetwork)
 	handle("GET "+base+"/networks/{id}", authz.CloudResourcesRead, a.getNetwork)
-	handle("DELETE "+base+"/networks/{id}", authz.CloudNetworksManage, a.deleteNetwork)
+	labOr("DELETE "+base+"/networks/{id}", authz.CloudNetworksManage, a.deleteNetwork)
 
 	handle("GET "+base+"/workloads", authz.CloudResourcesRead, a.listWorkloads)
-	handle("POST "+base+"/workloads", authz.CloudWorkloadsManage, a.createWorkload)
+	labOr("POST "+base+"/workloads", authz.CloudWorkloadsManage, a.createWorkload)
 	handle("GET "+base+"/workloads/{id}", authz.CloudResourcesRead, a.getWorkload)
-	handle("DELETE "+base+"/workloads/{id}", authz.CloudWorkloadsManage, a.deleteWorkload)
+	labOr("DELETE "+base+"/workloads/{id}", authz.CloudWorkloadsManage, a.deleteWorkload)
 	handle("POST "+base+"/workloads/{id}/start", authz.CloudWorkloadsManage, a.operate(domain.OpStart))
 	handle("POST "+base+"/workloads/{id}/stop", authz.CloudWorkloadsManage, a.operate(domain.OpStop))
 	handle("POST "+base+"/workloads/{id}/retry", authz.CloudWorkloadsManage, a.operate(domain.OpRetry))
@@ -118,6 +121,18 @@ func list[T any](items []T) List[T] {
 		items = []T{}
 	}
 	return List[T]{Items: items}
+}
+
+// labOnly reports whether the caller may act only through
+// cloud.lab.provision, and if so answers 403 unless the resource is on a
+// lab network.
+func labOnly(w http.ResponseWriter, r *http.Request, full string, isLab bool) bool {
+	p, _ := authn.PrincipalFrom(r.Context())
+	if p == nil || authz.Allowed(p.Roles, full) || isLab {
+		return false
+	}
+	httpx.WriteProblem(w, r, httpx.Forbidden("Your role grants "+authz.CloudLabProvision+", which covers lab networks and their workloads only."))
+	return true
 }
 
 func actor(r *http.Request) domain.Actor {
@@ -379,6 +394,9 @@ func (a *API) createNetwork(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteProblem(w, r, httpx.Unprocessable("The network is not valid.", errs...))
 		return
 	}
+	if labOnly(w, r, authz.CloudNetworksManage, in.Kind == ipam.KindLab) {
+		return
+	}
 	if !a.checkProject(w, r, in.ProjectID) {
 		return
 	}
@@ -416,6 +434,9 @@ func (a *API) deleteNetwork(w http.ResponseWriter, r *http.Request) {
 	}
 	if n.DeletedAt != nil {
 		httpx.WriteProblem(w, r, httpx.NotFound("No network has this id."))
+		return
+	}
+	if labOnly(w, r, authz.CloudNetworksManage, n.Kind == ipam.KindLab) {
 		return
 	}
 	if !confirmed(w, r, "network", n.Name) {
@@ -474,6 +495,16 @@ func (a *API) createWorkload(w http.ResponseWriter, r *http.Request) {
 	if len(errs) > 0 {
 		httpx.WriteProblem(w, r, httpx.Unprocessable("The workload is not valid.", errs...))
 		return
+	}
+	if p, _ := authn.PrincipalFrom(r.Context()); p != nil && !authz.Allowed(p.Roles, authz.CloudWorkloadsManage) {
+		n, err := a.store.GetNetwork(r.Context(), in.NetworkID)
+		if err != nil && !errors.Is(err, domain.ErrNotFound) {
+			a.fail(w, r, err)
+			return
+		}
+		if labOnly(w, r, authz.CloudWorkloadsManage, err == nil && n.Kind == ipam.KindLab) {
+			return
+		}
 	}
 	if !a.checkProject(w, r, in.ProjectID) {
 		return
@@ -542,6 +573,16 @@ func (a *API) deleteWorkload(w http.ResponseWriter, r *http.Request) {
 	if wl.State == domain.StateDeleted {
 		httpx.WriteProblem(w, r, httpx.NotFound("No workload has this id."))
 		return
+	}
+	if p, _ := authn.PrincipalFrom(r.Context()); p != nil && !authz.Allowed(p.Roles, authz.CloudWorkloadsManage) {
+		n, err := a.store.GetNetwork(r.Context(), wl.NetworkID)
+		if err != nil {
+			a.fail(w, r, err)
+			return
+		}
+		if labOnly(w, r, authz.CloudWorkloadsManage, n.Kind == ipam.KindLab) {
+			return
+		}
 	}
 	if !confirmed(w, r, "workload", wl.Name) {
 		return

@@ -21,7 +21,7 @@ const workloadSelect = `
 	       w.flavor_id::text, f.name, w.network_id::text, net.name, COALESCE(w.node_id::text, ''), COALESCE(nd.name, ''),
 	       w.vcpus, w.memory_mib, w.disk_gib, host(w.ip), w.mac::text, w.desired_state, w.state,
 	       w.generation, w.observed_generation, w.status_message, w.spec, w.created_by,
-	       w.created_at, w.updated_at, w.state_changed_at, w.deleted_at
+	       w.created_at, w.updated_at, w.state_changed_at, w.deleted_at, w.expires_at
 	FROM cloud.workloads w
 	JOIN cloud.templates t ON t.id = w.template_id
 	JOIN cloud.flavors f ON f.id = w.flavor_id
@@ -37,7 +37,7 @@ func scanWorkload(row pgx.Row) (domain.Workload, error) {
 		&w.FlavorID, &w.FlavorName, &w.NetworkID, &w.NetworkName, &w.NodeID, &w.NodeName,
 		&w.VCPUs, &w.MemoryMiB, &w.DiskGiB, &w.IP, &w.MAC, &w.DesiredState, &w.State,
 		&w.Generation, &w.ObservedGeneration, &w.StatusMessage, &spec, &w.CreatedBy,
-		&w.CreatedAt, &w.UpdatedAt, &w.StateChangedAt, &w.DeletedAt)
+		&w.CreatedAt, &w.UpdatedAt, &w.StateChangedAt, &w.DeletedAt, &w.ExpiresAt)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return domain.Workload{}, domain.ErrNotFound
@@ -51,6 +51,10 @@ func scanWorkload(row pgx.Row) (domain.Workload, error) {
 	if w.DeletedAt != nil {
 		t := w.DeletedAt.UTC()
 		w.DeletedAt = &t
+	}
+	if w.ExpiresAt != nil {
+		t := w.ExpiresAt.UTC()
+		w.ExpiresAt = &t
 	}
 	return w, nil
 }
@@ -204,8 +208,20 @@ func (s *Postgres) CreateWorkload(ctx context.Context, in domain.WorkloadInput, 
 			return err
 		}
 
+		if in.BootScript != "" && tmpl.Kind != domain.KindVM {
+			return &domain.ValidationError{Field: "boot_script", Code: "vm_only", Message: "Only virtual machines run a boot script."}
+		}
 		now := s.now()
-		spec, err := json.Marshal(domain.WorkloadSpec{SSHAuthorizedKeys: in.SSHAuthorizedKeys, Env: in.Env})
+		var expires any
+		lifetime := in.LifetimeSeconds
+		if network.Kind == ipam.KindLab && (lifetime == 0 || lifetime > domain.MaxLabLifetime) {
+			// The backstop: lab workloads end even if whoever made them does not.
+			lifetime = domain.MaxLabLifetime
+		}
+		if lifetime > 0 {
+			expires = now.Add(time.Duration(lifetime) * time.Second)
+		}
+		spec, err := json.Marshal(domain.WorkloadSpec{SSHAuthorizedKeys: in.SSHAuthorizedKeys, Env: in.Env, BootScript: in.BootScript})
 		if err != nil {
 			return fmt.Errorf("encode spec: %w", err)
 		}
@@ -214,11 +230,11 @@ func (s *Postgres) CreateWorkload(ctx context.Context, in domain.WorkloadInput, 
 		_, err = tx.Exec(ctx, `
 			INSERT INTO cloud.workloads (id, project_id, name, kind, template_id, flavor_id, network_id,
 			    vcpus, memory_mib, disk_gib, ip, mac, desired_state, state, spec, created_by,
-			    created_at, updated_at, state_changed_at)
+			    created_at, updated_at, state_changed_at, expires_at)
 			VALUES ($1::text::uuid, $2::text::uuid, $3, $4, $5::text::uuid, $6::text::uuid, $7::text::uuid,
-			    $8, $9, $10, $11::text::inet, $12::text::macaddr, 'running', 'PENDING', $13, $14, $15, $15, $15)`,
+			    $8, $9, $10, $11::text::inet, $12::text::macaddr, 'running', 'PENDING', $13, $14, $15, $15, $15, $16)`,
 			id, in.ProjectID, in.Name, tmpl.Kind, tmpl.ID, flavor.ID, network.ID,
-			flavor.VCPUs, flavor.MemoryMiB, flavor.DiskGiB, ip.String(), mac, spec, actor.ID, now)
+			flavor.VCPUs, flavor.MemoryMiB, flavor.DiskGiB, ip.String(), mac, spec, actor.ID, now, expires)
 		if err != nil {
 			if code, constraint := pgCode(err); code == uniqueViolation && constraint == "workloads_live_name" {
 				return domain.ErrNameTaken
@@ -532,4 +548,23 @@ func (s *Postgres) Schedule(ctx context.Context, workloadID string) (scheduler.R
 		return s.setState(ctx, tx, w, domain.StateScheduled, "placed on "+w.NodeName, w.ObservedGeneration, now)
 	})
 	return result, err
+}
+
+// ExpiredWorkloads returns live workloads whose lifetime has ended.
+func (s *Postgres) ExpiredWorkloads(ctx context.Context, now time.Time, limit int) ([]string, error) {
+	rows, err := s.pool.Query(ctx, `SELECT id::text FROM cloud.workloads
+		WHERE expires_at <= $1 AND desired_state <> 'deleted' AND deleted_at IS NULL ORDER BY expires_at LIMIT $2`, now, limit)
+	if err != nil {
+		return nil, fmt.Errorf("expired workloads: %w", err)
+	}
+	defer rows.Close()
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
 }

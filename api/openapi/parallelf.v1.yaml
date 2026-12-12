@@ -2496,6 +2496,8 @@ components:
               type: object
               additionalProperties:
                 type: string
+            boot_script:
+              type: string
         created_by:
           type: string
         created_at:
@@ -2510,6 +2512,10 @@ components:
         deleted_at:
           type: string
           format: date-time
+        expires_at:
+          type: string
+          format: date-time
+          description: When pf-cloudd deletes the workload on its own (always set on lab networks).
 
     WorkloadList:
       type: object
@@ -2557,6 +2563,15 @@ components:
           additionalProperties:
             type: string
             maxLength: 4096
+        boot_script:
+          type: string
+          maxLength: 16384
+          description: Shell script a VM runs once at first boot (cloud-init runcmd). VMs only.
+        lifetime_seconds:
+          type: integer
+          minimum: 60
+          maximum: 2592000
+          description: Delete the workload this long after creation. Lab workloads always get one, at most 24 h.
 
     WorkloadEvent:
       type: object

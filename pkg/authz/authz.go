@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"net/http"
 	"sort"
+	"strings"
 
 	"github.com/commonvtake/parallelf/pkg/authn"
 	"github.com/commonvtake/parallelf/pkg/httpx"
@@ -42,6 +43,15 @@ const (
 	NetworkScopesManage  = "network.scopes.manage"  // issue and revoke discovery scopes
 	NetworkSensorsManage = "network.sensors.manage" // remove sensors
 	NetworkAuditRead     = "network.audit.read"     // read and verify the NetGuard audit trail
+
+	// CloudLabProvision lets the Security Lab's service account create and
+	// delete lab networks and workloads on lab networks, and nothing else.
+	CloudLabProvision = "cloud.lab.provision"
+
+	LabResourcesRead      = "lab.resources.read"      // targets, environments, experiments, findings
+	LabEnvironmentsManage = "lab.environments.manage" // start and destroy lab environments
+	LabFindingsManage     = "lab.findings.manage"     // record experiments and findings
+	LabAuditRead          = "lab.audit.read"          // read and verify the Security Lab audit trail
 )
 
 //go:embed permissions.json
@@ -102,6 +112,28 @@ func PermissionsFor(roles []string) []string {
 	}
 	sort.Strings(out)
 	return out
+}
+
+// RequireAny returns middleware that admits callers holding at least one
+// of permissions; handlers narrow what each permission allows. It must run
+// after authn.Require.
+func RequireAny(permissions ...string) httpx.Middleware {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			principal, ok := authn.PrincipalFrom(r.Context())
+			if !ok {
+				httpx.WriteProblem(w, r, httpx.Unauthorized("A bearer access token is required."))
+				return
+			}
+			for _, p := range permissions {
+				if Allowed(principal.Roles, p) {
+					next.ServeHTTP(w, r)
+					return
+				}
+			}
+			httpx.WriteProblem(w, r, httpx.Forbidden("Your role does not grant "+strings.Join(permissions, " or ")+"."))
+		})
+	}
 }
 
 // Require returns middleware that rejects callers lacking permission. It

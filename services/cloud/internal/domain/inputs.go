@@ -45,7 +45,20 @@ type WorkloadInput struct {
 	NetworkID         string            `json:"network_id"`
 	SSHAuthorizedKeys []string          `json:"ssh_authorized_keys,omitempty"`
 	Env               map[string]string `json:"env,omitempty"`
+	// BootScript is a shell script a VM runs once at first boot (cloud-init
+	// runcmd), e.g. to start a service. VMs only.
+	BootScript string `json:"boot_script,omitempty"`
+	// LifetimeSeconds deletes the workload this long after creation.
+	// Workloads on lab networks always get one (at most MaxLabLifetime).
+	LifetimeSeconds int `json:"lifetime_seconds,omitempty"`
 }
+
+// Limits of the boot script and lifetimes.
+const (
+	MaxBootScript  = 16 << 10
+	MaxLifetime    = 30 * 24 * 3600
+	MaxLabLifetime = 24 * 3600
+)
 
 // Validate normalises the input and returns one FieldError per problem.
 func (in *WorkloadInput) Validate() []httpx.FieldError {
@@ -75,6 +88,12 @@ func (in *WorkloadInput) Validate() []httpx.FieldError {
 			errs = append(errs, httpx.FieldError{Field: fmt.Sprintf("ssh_authorized_keys[%d]", i), Code: "format",
 				Message: "Must be one OpenSSH public key line, e.g. ssh-ed25519 AAAA... comment."})
 		}
+	}
+	if len(in.BootScript) > MaxBootScript || !utf8.ValidString(in.BootScript) || strings.ContainsRune(in.BootScript, 0) {
+		errs = append(errs, httpx.FieldError{Field: "boot_script", Code: "format", Message: "At most 16 KiB of text."})
+	}
+	if in.LifetimeSeconds < 0 || in.LifetimeSeconds > MaxLifetime || (in.LifetimeSeconds > 0 && in.LifetimeSeconds < 60) {
+		errs = append(errs, httpx.FieldError{Field: "lifetime_seconds", Code: "range", Message: "Between 60 seconds and 30 days."})
 	}
 	if len(in.Env) > MaxEnvVars {
 		errs = append(errs, httpx.FieldError{Field: "env", Code: "too_many", Message: fmt.Sprintf("At most %d variables.", MaxEnvVars)})
