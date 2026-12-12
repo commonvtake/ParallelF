@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import os
 import re
+import sys
 import uuid
 from collections import Counter
 from pathlib import Path
@@ -26,6 +27,8 @@ from pathlib import Path
 import httpx
 import pytest
 import yaml
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 from route_table import Route, routes
 
 KEYCLOAK_URL = os.environ.get("PF_KEYCLOAK_URL", "http://localhost:8080")

@@ -22,5 +22,6 @@ Format: [MADR](https://adr.github.io/madr/)-style, short. One decision per file.
 | [0016](0016-security-lab-phase-5-go-labd-and-telemetry-proven-isolation.md) | Security Lab Phase 5: pf-labd in Go, isolation proven from NetGuard telemetry, a least-privilege service account | Accepted |
 | [0017](0017-ai-investigator-phase-6-offline-engine-and-direct-messages-api.md) | AI Investigator Phase 6: two engines behind one tool layer, the Messages API over HTTP, approval with the analyst's token | Accepted |
 | [0018](0018-devops-phase-7-stdlib-metrics-k3s-chart-terraform-demo.md) | DevOps Phase 7: standard-library metrics, one Helm chart checked on real k3s, a Terraform demo validated but not applied in CI | Accepted |
+| [0019](0019-testing-phase-8-generated-authz-matrix-chaos-and-threat-map.md) | Testing Phase 8: an authorization matrix generated from code, chaos in CI, and a checked threat map | Accepted |
 
 Template: copy `0000-template.md`, increment the number, keep it under one page.
