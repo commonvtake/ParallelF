@@ -169,6 +169,12 @@ ng-sensor-uninstall: ## Stop and remove the sensor service (Suricata stops with 
 verify-netguard: ## IDS canary, port scan, DNS anomaly, attribution, triage and evidence over the VPN (sudo for the namespace)
 	@python3 scripts/dev/verify_netguard.py
 
+# --- Security Lab ----------------------------------------------------------------
+
+.PHONY: lab-targets
+lab-targets: ## Build the educational targets in the mitigation matrix and run their exploit-checks (no network)
+	scripts/lab/run-targets.sh
+
 # --- Code generation ---------------------------------------------------------
 
 .PHONY: gen

@@ -57,6 +57,30 @@ jobs:
       - name: Lint OpenAPI
         run: npx --yes @redocly/cli@2 lint api/openapi/parallelf.v1.yaml
 
+  lab-targets:
+    name: Lab targets (mitigation matrix and exploit-checks, no network)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+
+      # The toolchain image is built with network access; the checks run in
+      # a container with --network none, a read-only root filesystem and no
+      # capabilities, against the sanitizer builds and the hardening matrix.
+      - name: Build targets and run exploit-checks in an isolated container
+        run: make lab-targets
+
+      - name: Mitigation matrix
+        if: always()
+        run: cat lab-results/mitigation-matrix.md >> "$GITHUB_STEP_SUMMARY" || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: lab-results
+          path: lab-results/
+          retention-days: 14
+
   go:
     name: Go (lint, unit and PostgreSQL integration tests)
     runs-on: ubuntu-latest

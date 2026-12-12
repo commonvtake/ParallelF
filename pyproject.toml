@@ -45,6 +45,8 @@ ignore = [
 # The cloud runtime tests inspect the host with virsh, docker, ip and ping.
 "tests/integration/test_cloud.py" = ["S311", "S603", "S607"]
 "tests/integration/test_vpn.py" = ["S603", "S607"]
+# The lab runner builds and runs the educational targets in an isolated container.
+"lab/**" = ["T201", "S603", "S607"]
 
 [tool.mypy]
 python_version = "3.12"
@@ -52,7 +54,7 @@ strict = true
 warn_unreachable = true
 mypy_path = ["python/pf_common/src", "services/ai/src", "scripts/dev"]
 explicit_package_bases = true
-files = ["python/pf_common/src", "services/ai/src", "tests/integration", "scripts/dev"]
+files = ["python/pf_common/src", "services/ai/src", "tests/integration", "scripts/dev", "lab/targets"]
 
 [tool.pytest.ini_options]
 addopts = "-ra --import-mode=importlib --strict-markers"

@@ -1,0 +1,8 @@
+{
+  "id": "vt-04-uaf",
+  "title": "Use-after-free in a toy session manager",
+  "cwe": ["CWE-416"],
+  "mode": "stdin",
+  "fixed_rejects": "rejected: no session alice",
+  "benign_output": "done"
+}

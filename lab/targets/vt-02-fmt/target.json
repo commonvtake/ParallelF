@@ -1,0 +1,8 @@
+{
+  "id": "vt-02-fmt",
+  "title": "Format string in an audit logger",
+  "cwe": ["CWE-134"],
+  "mode": "stdin",
+  "leak_check": "AAAA.%p.%p.%p.%p",
+  "benign_output": "[audit] user alice signed in"
+}
