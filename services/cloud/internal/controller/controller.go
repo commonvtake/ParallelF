@@ -19,7 +19,12 @@ type Store interface {
 	Schedule(ctx context.Context, workloadID string) (scheduler.Result, error)
 	MarkUnresponsiveNodes(ctx context.Context, deadline time.Time) ([]domain.Node, error)
 	DeleteMetricsBefore(ctx context.Context, t time.Time) (int64, error)
+	ExpiredWorkloads(ctx context.Context, now time.Time, limit int) ([]string, error)
+	ChangeDesiredState(ctx context.Context, id string, op domain.Operation, actor domain.Actor) (domain.Workload, error)
 }
+
+// expiryActor is who deletes workloads whose lifetime has ended.
+var expiryActor = domain.Actor{Type: "system", ID: "pf-cloudd", Name: "lifetime"}
 
 // Options configures the loops.
 type Options struct {
@@ -103,8 +108,10 @@ func (c *Controller) SchedulePass(ctx context.Context) {
 	}
 }
 
-// MonitorPass marks nodes that stopped reporting.
+// MonitorPass marks nodes that stopped reporting and deletes workloads
+// whose lifetime has ended.
 func (c *Controller) MonitorPass(ctx context.Context) {
+	c.ExpirePass(ctx)
 	nodes, err := c.store.MarkUnresponsiveNodes(ctx, c.now().Add(-c.opts.NodeTimeout))
 	if err != nil {
 		c.logger.ErrorContext(ctx, "check node health", slog.String("error", err.Error()))
@@ -112,6 +119,22 @@ func (c *Controller) MonitorPass(ctx context.Context) {
 	}
 	for _, n := range nodes {
 		c.logger.WarnContext(ctx, "node stopped reporting", slog.String("node_id", n.ID), slog.String("name", n.Name))
+	}
+}
+
+// ExpirePass deletes workloads past their expires_at.
+func (c *Controller) ExpirePass(ctx context.Context) {
+	ids, err := c.store.ExpiredWorkloads(ctx, c.now(), 100)
+	if err != nil {
+		c.logger.ErrorContext(ctx, "list expired workloads", slog.String("error", err.Error()))
+		return
+	}
+	for _, id := range ids {
+		if _, err := c.store.ChangeDesiredState(ctx, id, domain.OpDelete, expiryActor); err != nil {
+			c.logger.ErrorContext(ctx, "delete expired workload", slog.String("workload_id", id), slog.String("error", err.Error()))
+			continue
+		}
+		c.logger.InfoContext(ctx, "workload lifetime ended; deleting", slog.String("workload_id", id))
 	}
 }
 

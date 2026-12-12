@@ -87,3 +87,32 @@ func TestStaticNetworkWithoutGatewayHasNoRoute(t *testing.T) {
 		t.Fatalf("lab networks have no gateway: %s", out.NetworkConfig)
 	}
 }
+
+func TestBootScriptRunsAfterTheTemplatesCommands(t *testing.T) {
+	in := input()
+	in.TemplateConfig = map[string]any{"runcmd": []any{"echo template"}}
+	in.BootScript = "#!/bin/sh\necho lab probe\n"
+	out, err := Render(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc map[string]any
+	if err := json.Unmarshal([]byte(strings.TrimPrefix(out.UserData, "#cloud-config\n")), &doc); err != nil {
+		t.Fatal(err)
+	}
+	cmds := doc["runcmd"].([]any)
+	if len(cmds) != 2 || cmds[0] != "echo template" {
+		t.Fatalf("runcmd %v", cmds)
+	}
+	last := cmds[1].([]any)
+	if last[0] != "/bin/sh" || last[1] != BootScriptPath {
+		t.Fatalf("runcmd %v", cmds)
+	}
+	files := doc["write_files"].([]any)
+	if f := files[0].(map[string]any); f["content"] != in.BootScript || f["permissions"] != "0700" {
+		t.Fatalf("write_files %v", files)
+	}
+	if len(in.TemplateConfig["runcmd"].([]any)) != 1 {
+		t.Fatal("the template's own document must not be modified")
+	}
+}

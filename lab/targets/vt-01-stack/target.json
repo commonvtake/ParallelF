@@ -1,0 +1,8 @@
+{
+  "id": "vt-01-stack",
+  "title": "Stack buffer overflow in a config-record parser",
+  "cwe": ["CWE-121"],
+  "mode": "stdin",
+  "fixed_rejects": "rejected: value too long",
+  "benign_output": "name=alice level=3"
+}

@@ -38,8 +38,8 @@ export const SECTIONS: readonly Section[] = [
   {
     href: "/lab",
     label: "Security Lab",
-    status: "not-implemented",
-    summary: "Isolated environments for defensive game-security research.",
+    status: "available",
+    summary: "Isolated environments, educational targets, experiments and findings.",
   },
   {
     href: "/ai",

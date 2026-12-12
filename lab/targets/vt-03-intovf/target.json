@@ -1,0 +1,8 @@
+{
+  "id": "vt-03-intovf",
+  "title": "Integer overflow to an undersized allocation in a sprite-table loader",
+  "cwe": ["CWE-190", "CWE-122"],
+  "mode": "stdin",
+  "fixed_rejects": "rejected: table too large",
+  "benign_output": "loaded 3 records into 24 bytes"
+}

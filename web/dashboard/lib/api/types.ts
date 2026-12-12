@@ -74,3 +74,21 @@ export type NetworkAssetList = Schemas["NetworkAssetList"];
 export type NetworkScope = Schemas["NetworkScope"];
 export type NetworkScopeList = Schemas["NetworkScopeList"];
 export type NetworkScopeCreate = Schemas["NetworkScopeCreate"];
+
+// Security Lab
+export type LabTarget = Schemas["LabTarget"];
+export type LabTargetList = Schemas["LabTargetList"];
+export type LabIsolationCheck = Schemas["LabIsolationCheck"];
+export type LabWorkload = Schemas["LabWorkload"];
+export type LabEnvironment = Schemas["LabEnvironment"];
+export type LabEnvironmentList = Schemas["LabEnvironmentList"];
+export type LabEnvironmentCreate = Schemas["LabEnvironmentCreate"];
+export type LabExperiment = Schemas["LabExperiment"];
+export type LabExperimentList = Schemas["LabExperimentList"];
+export type LabExperimentDetail = Schemas["LabExperimentDetail"];
+export type LabExperimentCreate = Schemas["LabExperimentCreate"];
+export type LabExperimentUpdate = Schemas["LabExperimentUpdate"];
+export type LabFinding = Schemas["LabFinding"];
+export type LabFindingList = Schemas["LabFindingList"];
+export type LabFindingCreate = Schemas["LabFindingCreate"];
+export type LabFindingUpdate = Schemas["LabFindingUpdate"];

@@ -165,7 +165,10 @@ def _free_cidr(prefix: int = 24) -> str:
 
 def _run(*argv: str, sudo: bool = False, check: bool = True) -> subprocess.CompletedProcess[str]:
     command = ["sudo", "-n", *argv] if sudo else list(argv)
-    result = subprocess.run(command, capture_output=True, text=True, timeout=120, check=False)
+    # errors="replace": a console log read while the guest writes can end mid-character.
+    result = subprocess.run(
+        command, capture_output=True, text=True, errors="replace", timeout=120, check=False
+    )
     if check and result.returncode != 0:
         pytest.fail(f"{' '.join(command)} failed: {result.stderr.strip() or result.stdout.strip()}")
     return result

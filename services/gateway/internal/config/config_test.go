@@ -14,6 +14,7 @@ func TestLoad(t *testing.T) {
 		"PF_UPSTREAM_CLOUD_URL":    "http://cloud:9002",
 		"PF_UPSTREAM_VPN_URL":      "http://vpn:9003",
 		"PF_UPSTREAM_NETGUARD_URL": "http://netguard:9004",
+		"PF_UPSTREAM_LAB_URL":      "http://lab:9005",
 		"PF_OIDC_ISSUER":           "http://localhost:8080/realms/parallelf",
 		"PF_OIDC_JWKS_URL":         "http://keycloak:8080/realms/parallelf/protocol/openid-connect/certs",
 	}))

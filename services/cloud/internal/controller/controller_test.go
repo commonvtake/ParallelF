@@ -20,6 +20,8 @@ type fakeStore struct {
 	failOn      string
 	deadline    time.Time
 	pruneBefore time.Time
+	expired     []string
+	deleted     []string
 }
 
 func (f *fakeStore) PendingWorkloads(context.Context, int) ([]string, error) { return f.pending, nil }
@@ -42,6 +44,19 @@ func (f *fakeStore) MarkUnresponsiveNodes(_ context.Context, deadline time.Time)
 func (f *fakeStore) DeleteMetricsBefore(_ context.Context, t time.Time) (int64, error) {
 	f.pruneBefore = t
 	return 3, nil
+}
+
+func (f *fakeStore) ExpiredWorkloads(context.Context, time.Time, int) ([]string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.expired, nil
+}
+
+func (f *fakeStore) ChangeDesiredState(_ context.Context, id string, op domain.Operation, a domain.Actor) (domain.Workload, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.deleted = append(f.deleted, string(op)+":"+id+":"+a.ID)
+	return domain.Workload{ID: id}, nil
 }
 
 func (f *fakeStore) count() int {
@@ -104,5 +119,13 @@ func TestWakeTriggersAPass(t *testing.T) {
 	<-done
 	if s.count() < 2 {
 		t.Fatalf("wake did not trigger a pass: %v", s.scheduled)
+	}
+}
+
+func TestExpirePassDeletesWorkloadsPastTheirLifetime(t *testing.T) {
+	s := &fakeStore{expired: []string{"w-1", "w-2"}}
+	newController(s).ExpirePass(context.Background())
+	if len(s.deleted) != 2 || s.deleted[0] != "delete:w-1:pf-cloudd" {
+		t.Fatalf("deleted %v", s.deleted)
 	}
 }

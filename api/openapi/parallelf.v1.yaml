@@ -27,6 +27,8 @@ tags:
     description: WireGuard devices, activations, access policies and audit (pf-vpnd)
   - name: network
     description: Network monitoring, alerts, incidents, evidence and discovery scopes (pf-netguardd)
+  - name: lab
+    description: Isolated lab environments, educational targets, experiments and findings (pf-labd)
   - name: ai
     description: AI Investigator (pf-aid)
 security:
@@ -1197,6 +1199,361 @@ paths:
       - network
       summary: Verify the NetGuard audit chain
       description: Requires `network.audit.read`.
+      responses:
+        '200':
+          description: The verification result.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditVerification'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /api/v1/lab/targets:
+    get:
+      operationId: listLabTargets
+      tags:
+      - lab
+      summary: List educational targets
+      description: Self-written vulnerable programs, each pinned by the SHA-256 of its sources.
+      responses:
+        '200':
+          description: Targets.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LabTargetList'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/v1/lab/environments:
+    get:
+      operationId: listLabEnvironments
+      tags:
+      - lab
+      summary: List lab environments
+      description: Active environments; `include=ended` adds destroyed and failed ones.
+      parameters:
+      - name: include
+        in: query
+        schema:
+          type: string
+          enum:
+          - ended
+      responses:
+        '200':
+          description: Environments.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LabEnvironmentList'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      operationId: createLabEnvironment
+      tags:
+      - lab
+      summary: Start a lab environment
+      description: Requires `lab.environments.manage` and a healthy NetGuard sensor (otherwise 409 `lab-sensor-unhealthy`). The environment becomes READY only after its isolation has been verified from NetGuard
+        telemetry.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LabEnvironmentCreate'
+      responses:
+        '202':
+          description: The requested environment.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LabEnvironment'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /api/v1/lab/environments/{id}:
+    parameters:
+    - $ref: '#/components/parameters/ResourceID'
+    get:
+      operationId: getLabEnvironment
+      tags:
+      - lab
+      summary: Get a lab environment
+      responses:
+        '200':
+          description: The environment.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LabEnvironment'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      operationId: destroyLabEnvironment
+      tags:
+      - lab
+      summary: Destroy a lab environment
+      description: Requires `lab.environments.manage` and `confirm` equal to its name. Deletes its VMs and network.
+      parameters:
+      - $ref: '#/components/parameters/Confirm'
+      responses:
+        '202':
+          description: The environment, now destroying.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LabEnvironment'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '428':
+          $ref: '#/components/responses/ConfirmationRequired'
+  /api/v1/lab/experiments:
+    get:
+      operationId: listLabExperiments
+      tags:
+      - lab
+      summary: List experiments
+      responses:
+        '200':
+          description: Experiments.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LabExperimentList'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      operationId: createLabExperiment
+      tags:
+      - lab
+      summary: Record an experiment
+      description: Requires `lab.findings.manage`. Naming a target pins its sources' SHA-256.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LabExperimentCreate'
+      responses:
+        '201':
+          description: The experiment.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LabExperiment'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /api/v1/lab/experiments/{id}:
+    parameters:
+    - $ref: '#/components/parameters/ResourceID'
+    get:
+      operationId: getLabExperiment
+      tags:
+      - lab
+      summary: Get an experiment with its findings
+      responses:
+        '200':
+          description: The experiment.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LabExperimentDetail'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      operationId: updateLabExperiment
+      tags:
+      - lab
+      summary: Record observations or conclude
+      description: Requires `lab.findings.manage`. A concluded experiment states its result and is closed.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LabExperimentUpdate'
+      responses:
+        '200':
+          description: The experiment.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LabExperiment'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /api/v1/lab/experiments/{id}/findings:
+    parameters:
+    - $ref: '#/components/parameters/ResourceID'
+    post:
+      operationId: createLabFinding
+      tags:
+      - lab
+      summary: Record a finding
+      description: Requires `lab.findings.manage`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LabFindingCreate'
+      responses:
+        '201':
+          description: The finding.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LabFinding'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /api/v1/lab/findings:
+    get:
+      operationId: listLabFindings
+      tags:
+      - lab
+      summary: List findings
+      responses:
+        '200':
+          description: Findings.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LabFindingList'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/v1/lab/findings/{id}:
+    parameters:
+    - $ref: '#/components/parameters/ResourceID'
+    patch:
+      operationId: advanceLabFinding
+      tags:
+      - lab
+      summary: Move a finding forward
+      description: Requires `lab.findings.manage`. open → mitigated (with a mitigation) → verified (with how it was verified).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LabFindingUpdate'
+      responses:
+        '200':
+          description: The finding.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LabFinding'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /api/v1/lab/audit:
+    get:
+      operationId: listLabAudit
+      tags:
+      - lab
+      summary: List the Security Lab audit trail
+      description: Newest first. Requires `lab.audit.read`.
+      parameters:
+      - name: resource_type
+        in: query
+        schema:
+          type: string
+      - name: resource_id
+        in: query
+        schema:
+          type: string
+      - name: limit
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 500
+      - name: before
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+      responses:
+        '200':
+          description: A page of entries.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditPage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /api/v1/lab/audit/verify:
+    get:
+      operationId: verifyLabAudit
+      tags:
+      - lab
+      summary: Verify the Security Lab audit chain
+      description: Requires `lab.audit.read`.
       responses:
         '200':
           description: The verification result.
@@ -2496,6 +2853,8 @@ components:
               type: object
               additionalProperties:
                 type: string
+            boot_script:
+              type: string
         created_by:
           type: string
         created_at:
@@ -2510,6 +2869,10 @@ components:
         deleted_at:
           type: string
           format: date-time
+        expires_at:
+          type: string
+          format: date-time
+          description: When pf-cloudd deletes the workload on its own (always set on lab networks).
 
     WorkloadList:
       type: object
@@ -2557,6 +2920,15 @@ components:
           additionalProperties:
             type: string
             maxLength: 4096
+        boot_script:
+          type: string
+          maxLength: 16384
+          description: Shell script a VM runs once at first boot (cloud-init runcmd). VMs only.
+        lifetime_seconds:
+          type: integer
+          minimum: 60
+          maximum: 2592000
+          description: Delete the workload this long after creation. Lab workloads always get one, at most 24 h.
 
     WorkloadEvent:
       type: object
@@ -3851,3 +4223,525 @@ components:
           minLength: 10
           maxLength: 1000
           description: Who authorised this discovery, and why.
+
+    LabTarget:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - title
+      - cwe
+      - vuln_sha256
+      - fixed_sha256
+      - source_path
+      - has_fuzzer
+      - exploit_check
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        cwe:
+          type: array
+          items:
+            type: string
+        vuln_sha256:
+          type: string
+        fixed_sha256:
+          type: string
+        source_path:
+          type: string
+        has_fuzzer:
+          type: boolean
+        exploit_check:
+          type:
+          - array
+          - 'null'
+          items:
+            type: string
+
+    LabTargetList:
+      type: object
+      additionalProperties: false
+      required:
+      - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/LabTarget'
+
+    LabIsolationCheck:
+      type: object
+      additionalProperties: false
+      required:
+      - probe
+      - observed
+      - replies
+      - passed
+      - detail
+      properties:
+        probe:
+          type: string
+        observed:
+          type: integer
+        replies:
+          type: integer
+        passed:
+          type: boolean
+        detail:
+          type: string
+
+    LabWorkload:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - name
+      - role
+      - ip
+      - state
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        role:
+          type: string
+        ip:
+          type: string
+        state:
+          type: string
+
+    LabEnvironment:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - name
+      - project_id
+      - profile
+      - state
+      - status_message
+      - ttl_seconds
+      - expires_at
+      - workloads
+      - isolation
+      - created_by
+      - created_at
+      - updated_at
+      - state_since
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        project_id:
+          type: string
+          format: uuid
+        profile:
+          type: string
+        state:
+          type: string
+          enum:
+          - REQUESTED
+          - PROVISIONING
+          - VERIFYING
+          - READY
+          - DESTROYING
+          - DESTROYED
+          - FAILED
+        status_message:
+          type: string
+        failure:
+          type: string
+        ttl_seconds:
+          type: integer
+        expires_at:
+          type: string
+          format: date-time
+        network_id:
+          type: string
+        cidr:
+          type: string
+        workloads:
+          type: array
+          items:
+            $ref: '#/components/schemas/LabWorkload'
+        isolation:
+          type: object
+          additionalProperties: false
+          required:
+          - status
+          - checks
+          properties:
+            status:
+              type: string
+              enum:
+              - pending
+              - passed
+              - failed
+            checks:
+              type:
+              - array
+              - 'null'
+              items:
+                $ref: '#/components/schemas/LabIsolationCheck'
+            verified_at:
+              type: string
+              format: date-time
+            alerts:
+              type: array
+              items:
+                type: string
+        created_by:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        state_since:
+          type: string
+          format: date-time
+        ended_at:
+          type: string
+          format: date-time
+
+    LabEnvironmentList:
+      type: object
+      additionalProperties: false
+      required:
+      - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/LabEnvironment'
+
+    LabEnvironmentCreate:
+      type: object
+      additionalProperties: false
+      required:
+      - name
+      - project_id
+      properties:
+        name:
+          type: string
+          pattern: ^[a-z][a-z0-9-]{1,22}[a-z0-9]$
+        project_id:
+          type: string
+          format: uuid
+        profile:
+          type: string
+          enum:
+          - isolated-vm
+          default: isolated-vm
+        ttl_seconds:
+          type: integer
+          minimum: 120
+          maximum: 86400
+          default: 14400
+
+    LabExperiment:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - title
+      - technique
+      - hypothesis
+      - method
+      - observations
+      - result
+      - status
+      - created_by
+      - created_at
+      - updated_at
+      - finding_count
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        environment_id:
+          type: string
+        target_id:
+          type: string
+        target_sha256:
+          type: string
+        technique:
+          type: string
+          enum:
+          - static-analysis
+          - dynamic-analysis
+          - fuzzing
+          - sanitizer-run
+          - mitigation-test
+          - server-validation
+          - network-observation
+          - isolation-test
+        hypothesis:
+          type: string
+        method:
+          type: string
+        observations:
+          type: string
+        result:
+          type: string
+        status:
+          type: string
+          enum:
+          - open
+          - concluded
+        created_by:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        finding_count:
+          type: integer
+
+    LabExperimentList:
+      type: object
+      additionalProperties: false
+      required:
+      - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/LabExperiment'
+
+    LabExperimentDetail:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - title
+      - technique
+      - hypothesis
+      - method
+      - observations
+      - result
+      - status
+      - created_by
+      - created_at
+      - updated_at
+      - finding_count
+      - findings
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        environment_id:
+          type: string
+        target_id:
+          type: string
+        target_sha256:
+          type: string
+        technique:
+          type: string
+          enum:
+          - static-analysis
+          - dynamic-analysis
+          - fuzzing
+          - sanitizer-run
+          - mitigation-test
+          - server-validation
+          - network-observation
+          - isolation-test
+        hypothesis:
+          type: string
+        method:
+          type: string
+        observations:
+          type: string
+        result:
+          type: string
+        status:
+          type: string
+          enum:
+          - open
+          - concluded
+        created_by:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        finding_count:
+          type: integer
+        findings:
+          type: array
+          items:
+            $ref: '#/components/schemas/LabFinding'
+
+    LabExperimentCreate:
+      type: object
+      additionalProperties: false
+      required:
+      - title
+      - technique
+      - hypothesis
+      - method
+      properties:
+        title:
+          type: string
+        environment_id:
+          type: string
+          format: uuid
+        target_id:
+          type: string
+        technique:
+          type: string
+          enum:
+          - static-analysis
+          - dynamic-analysis
+          - fuzzing
+          - sanitizer-run
+          - mitigation-test
+          - server-validation
+          - network-observation
+          - isolation-test
+        hypothesis:
+          type: string
+        method:
+          type: string
+
+    LabExperimentUpdate:
+      type: object
+      additionalProperties: false
+      required: []
+      properties:
+        observations:
+          type: string
+        result:
+          type: string
+        status:
+          type: string
+          enum:
+          - concluded
+
+    LabFinding:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - experiment_id
+      - title
+      - severity
+      - description
+      - mitigation
+      - verification
+      - status
+      - created_by
+      - created_at
+      - updated_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        experiment_id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        cwe:
+          type: string
+        severity:
+          type: string
+          enum:
+          - info
+          - low
+          - medium
+          - high
+          - critical
+        cvss_vector:
+          type: string
+        description:
+          type: string
+        mitigation:
+          type: string
+        verification:
+          type: string
+        status:
+          type: string
+          enum:
+          - open
+          - mitigated
+          - verified
+        created_by:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    LabFindingList:
+      type: object
+      additionalProperties: false
+      required:
+      - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/LabFinding'
+
+    LabFindingCreate:
+      type: object
+      additionalProperties: false
+      required:
+      - title
+      - severity
+      - description
+      properties:
+        title:
+          type: string
+        cwe:
+          type: string
+          pattern: ^CWE-[0-9]{1,4}$
+        severity:
+          type: string
+          enum:
+          - info
+          - low
+          - medium
+          - high
+          - critical
+        cvss_vector:
+          type: string
+        description:
+          type: string
+        mitigation:
+          type: string
+
+    LabFindingUpdate:
+      type: object
+      additionalProperties: false
+      required:
+      - status
+      properties:
+        status:
+          type: string
+          enum:
+          - mitigated
+          - verified
+        mitigation:
+          type: string
+        verification:
+          type: string

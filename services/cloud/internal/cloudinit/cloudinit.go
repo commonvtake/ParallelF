@@ -29,7 +29,12 @@ type Input struct {
 	IP            netip.Addr
 	Prefix        netip.Prefix
 	Gateway       netip.Addr // invalid on lab networks
+	// BootScript runs once at first boot, after the template's own runcmd.
+	BootScript string
 }
+
+// BootScriptPath is where the guest stores the boot script.
+const BootScriptPath = "/var/lib/parallelf/boot.sh"
 
 // Render returns the meta-data, user-data and (for static addressing)
 // network-config documents. JSON is valid YAML, and encoding/json writes
@@ -53,6 +58,14 @@ func Render(in Input) (cloudagent.CloudInit, error) {
 		keys := append([]string(nil), in.SSHAuthorizedKeys...)
 		sort.Strings(keys)
 		config["ssh_authorized_keys"] = keys
+	}
+	if in.BootScript != "" {
+		files, _ := config["write_files"].([]any)
+		config["write_files"] = append(append([]any(nil), files...), map[string]any{
+			"path": BootScriptPath, "permissions": "0700", "owner": "root:root", "content": in.BootScript,
+		})
+		cmds, _ := config["runcmd"].([]any)
+		config["runcmd"] = append(append([]any(nil), cmds...), []any{"/bin/sh", BootScriptPath})
 	}
 	user, err := json.Marshal(config)
 	if err != nil {

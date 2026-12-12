@@ -46,3 +46,10 @@ export const VPN_TABS = [
   { href: "/vpn/policies", label: "Policies" },
   { href: "/vpn/audit", label: "Audit" },
 ] as const;
+
+export const LAB_TABS = [
+  { href: "/lab", label: "Environments" },
+  { href: "/lab/research", label: "Experiments & findings" },
+  { href: "/lab/targets", label: "Targets" },
+  { href: "/lab/audit", label: "Audit" },
+] as const;

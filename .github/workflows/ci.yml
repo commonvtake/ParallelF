@@ -57,6 +57,32 @@ jobs:
       - name: Lint OpenAPI
         run: npx --yes @redocly/cli@2 lint api/openapi/parallelf.v1.yaml
 
+  lab-targets:
+    name: Lab targets (mitigation matrix and exploit-checks, no network)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+
+      # The toolchain image is built with network access; the checks run in
+      # a container with --network none, a read-only root filesystem and no
+      # capabilities, against the sanitizer builds and the hardening matrix.
+      - name: Build targets and run exploit-checks in an isolated container
+        run: make lab-targets
+
+      - name: Mitigation matrix
+        if: always()
+        run: |
+          cat lab-results/mitigation-matrix.md || true
+          cat lab-results/mitigation-matrix.md >> "$GITHUB_STEP_SUMMARY" || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: lab-results
+          path: lab-results/
+          retention-days: 14
+
   go:
     name: Go (lint, unit and PostgreSQL integration tests)
     runs-on: ubuntu-latest
@@ -88,6 +114,8 @@ jobs:
       PF_VPN_DB_PASSWORD: ci-vpn-runtime-password
       PF_NETGUARD_OWNER_DB_PASSWORD: ci-netguard-owner-password
       PF_NETGUARD_DB_PASSWORD: ci-netguard-runtime-password
+      PF_LAB_OWNER_DB_PASSWORD: ci-lab-owner-password
+      PF_LAB_DB_PASSWORD: ci-lab-runtime-password
     steps:
       - uses: actions/checkout@v6
 
@@ -118,7 +146,7 @@ jobs:
 
       - name: Apply migrations
         run: |
-          for svc in core cloud vpn netguard; do
+          for svc in core cloud vpn netguard lab; do
             owner_pw_var="PF_$(echo $svc | tr a-z A-Z)_OWNER_DB_PASSWORD"
             docker run --rm --network host \
               -v "$PWD/services/$svc/migrations:/migrations:ro" \
@@ -134,6 +162,7 @@ jobs:
           PF_TEST_CLOUD_DATABASE_URL: postgres://pf_cloud:ci-cloud-runtime-password@localhost:5432/parallelf?sslmode=disable
           PF_TEST_VPN_DATABASE_URL: postgres://pf_vpn:ci-vpn-runtime-password@localhost:5432/parallelf?sslmode=disable
           PF_TEST_NETGUARD_DATABASE_URL: postgres://pf_netguard:ci-netguard-runtime-password@localhost:5432/parallelf?sslmode=disable
+          PF_TEST_LAB_DATABASE_URL: postgres://pf_lab:ci-lab-runtime-password@localhost:5432/parallelf?sslmode=disable
           PF_TEST_ADMIN_DATABASE_URL: postgres://postgres:ci-postgres-password@localhost:5432/parallelf?sslmode=disable
         run: |
           status=0
@@ -157,8 +186,9 @@ jobs:
           PF_TEST_CLOUD_DATABASE_URL: postgres://pf_cloud:ci-cloud-runtime-password@localhost:5432/parallelf?sslmode=disable
           PF_TEST_VPN_DATABASE_URL: postgres://pf_vpn:ci-vpn-runtime-password@localhost:5432/parallelf?sslmode=disable
           PF_TEST_NETGUARD_DATABASE_URL: postgres://pf_netguard:ci-netguard-runtime-password@localhost:5432/parallelf?sslmode=disable
+          PF_TEST_LAB_DATABASE_URL: postgres://pf_lab:ci-lab-runtime-password@localhost:5432/parallelf?sslmode=disable
           PF_TEST_ADMIN_DATABASE_URL: postgres://postgres:ci-postgres-password@localhost:5432/parallelf?sslmode=disable
-        run: go test -count=1 ./services/core/internal/store/... ./services/cloud/internal/store/... ./services/vpn/internal/store/... ./services/netguard/internal/store/...
+        run: go test -count=1 ./services/core/internal/store/... ./services/cloud/internal/store/... ./services/vpn/internal/store/... ./services/netguard/internal/store/... ./services/lab/internal/store/...
 
       - name: Coverage summary
         run: go tool cover -func=coverage.out | tail -n 1
@@ -310,6 +340,9 @@ jobs:
       - name: Detections over the VPN (make verify-netguard)
         run: make verify-netguard
 
+      - name: Isolated lab environment (make verify-lab)
+        run: make verify-lab
+
       - uses: actions/setup-python@v6
         with:
           python-version: ${{ env.PYTHON_VERSION }}
@@ -366,6 +399,10 @@ jobs:
           sudo wg show all || true
           sudo nft list table inet parallelf_vpn || true
           sudo journalctl -u pf-wg-agent --no-pager -n 300 || true
+
+      - name: Lab service log
+        if: always()
+        run: docker compose --env-file .env -f deploy/compose/compose.yaml logs --no-color --tail 200 lab || true
 
       - name: Network sensor state and log
         if: always()

@@ -37,6 +37,10 @@
       {
         "name": "viewer",
         "description": "Read-only access"
+      },
+      {
+        "name": "lab-service",
+        "description": "Service account of pf-labd: provisions lab networks and lab VMs only"
       }
     ]
   },
@@ -134,6 +138,34 @@
           }
         }
       ]
+    },
+    {
+      "clientId": "parallelf-labd",
+      "name": "ParallelF Security Lab service",
+      "description": "Confidential client of pf-labd (client credentials). Its service account holds only the lab-service role.",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${PF_LABD_CLIENT_SECRET}",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "protocolMappers": [
+        {
+          "name": "parallelf-api-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.custom.audience": "parallelf-api",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ]
     }
   ],
   "users": [
@@ -171,6 +203,14 @@
       ],
       "realmRoles": [
         "viewer"
+      ]
+    },
+    {
+      "username": "service-account-parallelf-labd",
+      "enabled": true,
+      "serviceAccountClientId": "parallelf-labd",
+      "realmRoles": [
+        "lab-service"
       ]
     }
   ]

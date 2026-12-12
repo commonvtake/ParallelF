@@ -29,7 +29,7 @@ type verifier struct{}
 
 func (verifier) Verify(_ context.Context, token string) (*authn.Principal, error) {
 	switch token {
-	case "owner", "viewer", "operator":
+	case "owner", "viewer", "operator", "lab-service":
 		return &authn.Principal{Subject: "sub-" + token, Username: token, Roles: []string{token}}, nil
 	}
 	return nil, authn.ErrInvalidToken
@@ -372,5 +372,41 @@ func TestEmptyListsAreArrays(t *testing.T) {
 	rec := do(h, "GET", "/api/v1/cloud/workloads", "viewer", "")
 	if strings.TrimSpace(rec.Body.String()) != `{"items":[]}` {
 		t.Fatalf("body %s", rec.Body)
+	}
+}
+
+func TestLabServiceAccountActsOnLabResourcesOnly(t *testing.T) {
+	s := &fakeStore{
+		network:  domain.Network{ID: networkID, ProjectID: projectID, Name: "web", Kind: "nat"},
+		workload: domain.Workload{ID: workloadID, Name: "web-1", NetworkID: networkID, State: domain.StateRunning},
+	}
+	h, _ := newServer(t, s, projects{})
+	nat := `{"project_id":"` + projectID + `","name":"web","kind":"nat","cidr":"10.30.0.0/24"}`
+	lab := `{"project_id":"` + projectID + `","name":"lab-1","kind":"lab","cidr":"10.31.0.0/24"}`
+	if rec := do(h, "POST", "/api/v1/cloud/networks", "lab-service", nat); rec.Code != http.StatusForbidden {
+		t.Fatalf("a NAT network: %d %s", rec.Code, rec.Body)
+	}
+	if rec := do(h, "POST", "/api/v1/cloud/networks", "lab-service", lab); rec.Code != http.StatusCreated {
+		t.Fatalf("a lab network: %d %s", rec.Code, rec.Body)
+	}
+	wl := `{"project_id":"` + projectID + `","name":"vm-1","template":"ubuntu-24.04","network_id":"` + networkID + `"}`
+	if rec := do(h, "POST", "/api/v1/cloud/workloads", "lab-service", wl); rec.Code != http.StatusForbidden {
+		t.Fatalf("a workload on a NAT network: %d %s", rec.Code, rec.Body)
+	}
+	if rec := do(h, "DELETE", "/api/v1/cloud/workloads/"+workloadID+"?confirm=web-1", "lab-service", ""); rec.Code != http.StatusForbidden {
+		t.Fatalf("deleting a workload on a NAT network: %d", rec.Code)
+	}
+	s.network.Kind = "lab"
+	if rec := do(h, "POST", "/api/v1/cloud/workloads", "lab-service", wl); rec.Code != http.StatusCreated {
+		t.Fatalf("a workload on a lab network: %d %s", rec.Code, rec.Body)
+	}
+	if rec := do(h, "DELETE", "/api/v1/cloud/workloads/"+workloadID+"?confirm=web-1", "lab-service", ""); rec.Code != http.StatusAccepted {
+		t.Fatalf("deleting a lab workload: %d", rec.Code)
+	}
+	if rec := do(h, "POST", "/api/v1/cloud/nodes/"+nodeID+"/cordon", "lab-service", ""); rec.Code != http.StatusForbidden {
+		t.Fatalf("nodes stay out of reach: %d", rec.Code)
+	}
+	if rec := do(h, "POST", "/api/v1/cloud/networks", "viewer", lab); rec.Code != http.StatusForbidden {
+		t.Fatalf("viewers create nothing: %d", rec.Code)
 	}
 }

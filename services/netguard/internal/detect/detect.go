@@ -175,7 +175,7 @@ func labEgress(e domain.Event, labs []netip.Prefix) (Finding, bool) {
 		}
 		// The lab network's own broadcast address stays inside it.
 		return Finding{
-			Detector: LabEgress, RuleID: LabEgress, Severity: "high",
+			Detector: LabEgress, RuleID: LabEgress, Severity: "critical",
 			Title: fmt.Sprintf("Lab workload %s tried to reach %s outside its lab network", e.SrcIP, e.DstIP),
 			SrcIP: e.SrcIP, DstIP: e.DstIP, DedupeKey: "lab_egress:" + e.SrcIP + ">" + e.DstIP,
 			EventID: e.ID, Time: e.Time,

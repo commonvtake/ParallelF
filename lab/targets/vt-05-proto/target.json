@@ -1,0 +1,11 @@
+{
+  "id": "vt-05-proto",
+  "title": "Toy game-lobby service: missing authorization and an unbounded length field",
+  "cwe": ["CWE-306", "CWE-770", "CWE-787"],
+  "mode": "stdin",
+  "fixed_rejects": "rejected: frame length 1001",
+  "unauthorized": {"input": "unauth-kick.bin", "vulnerable_output": "kicked alice", "fixed_output": "rejected: kick requires admin"},
+  "benign_output": "kicked mallory",
+  "fuzz": true,
+  "tcp": true
+}
