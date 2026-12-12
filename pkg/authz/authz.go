@@ -52,6 +52,11 @@ const (
 	LabEnvironmentsManage = "lab.environments.manage" // start and destroy lab environments
 	LabFindingsManage     = "lab.findings.manage"     // record experiments and findings
 	LabAuditRead          = "lab.audit.read"          // read and verify the Security Lab audit trail
+
+	AIInvestigationsRead = "ai.investigations.read" // investigations, their steps and reports
+	AIInvestigationsRun  = "ai.investigations.run"  // start an investigation
+	AIReportsApprove     = "ai.reports.approve"     // approve a validated report onto its incident
+	AIAuditRead          = "ai.audit.read"          // read and verify the AI Investigator audit trail
 )
 
 //go:embed permissions.json

@@ -1,11 +1,13 @@
 [project]
 name = "pf-aid"
 version = "0.1.0"
-description = "ParallelF AI Investigator service (FastAPI)"
+description = "ParallelF AI Investigator: read-only, evidence-cited incident investigations (FastAPI)"
 requires-python = ">=3.12"
 dependencies = [
     "fastapi>=0.115",
+    "httpx>=0.28",
     "pf-common",
+    "psycopg[binary]>=3.2",
     "uvicorn>=0.34",
 ]
 

@@ -1009,10 +1009,115 @@ export interface paths {
         };
         /**
          * AI Investigator service information
-         * @description Describes the service and which capabilities exist. Investigation
-         *     features are not implemented yet and are reported as such.
+         * @description Describes the service, which capabilities exist and which engine
+         *     investigates (Claude, or the offline investigator).
          */
         get: operations["getAIInfo"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai/investigations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List investigations
+         * @description Newest first. Requires `ai.investigations.read`.
+         */
+        get: operations["listAIInvestigations"];
+        put?: never;
+        /**
+         * Investigate an incident
+         * @description Requires `ai.investigations.run`. Runs in the background: poll the investigation until its status is no longer `queued` or `running`. The investigator reads through bounded, read-only tools as pf-aid's service account and cannot change anything.
+         */
+        post: operations["createAIInvestigation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai/investigations/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ResourceID"];
+            };
+            cookie?: never;
+        };
+        /** Get an investigation with its step log and report */
+        get: operations["getAIInvestigation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai/investigations/{id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ResourceID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve a validated report onto its incident
+         * @description Requires `ai.reports.approve`. pf-aid adds the report's summary to the incident's timeline with the caller's own token, so NetGuard also checks `network.alerts.triage`. Only `validated` reports can be approved, once.
+         */
+        post: operations["approveAIInvestigation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai/audit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the AI Investigator audit trail
+         * @description Newest first. Requires `ai.audit.read`.
+         */
+        get: operations["listAIAudit"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai/audit/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Verify the AI Investigator audit chain
+         * @description Requires `ai.audit.read`.
+         */
+        get: operations["verifyAIAudit"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2442,6 +2547,142 @@ export interface components {
             status: "mitigated" | "verified";
             mitigation?: string;
             verification?: string;
+        };
+        AIUsage: {
+            tool_calls: number;
+            input_tokens: number;
+            output_tokens: number;
+            /** @description Bytes sent to the model provider (0 for the offline investigator). */
+            bytes_sent: number;
+        };
+        AIApprovalInfo: {
+            by: string;
+            by_name: string;
+            /** Format: date-time */
+            at: string;
+            note: string;
+        };
+        AIReport: {
+            summary: string;
+            /** @enum {string} */
+            severity_assessment: "info" | "low" | "medium" | "high" | "critical";
+            /** @enum {string} */
+            confidence: "low" | "medium" | "high";
+            timeline: {
+                time: string;
+                event: string;
+                evidence: string[];
+            }[];
+            claims: {
+                id: string;
+                text: string;
+                evidence: string[];
+                entities: {
+                    ips: string[];
+                    ports: number[];
+                    assets: string[];
+                };
+            }[];
+            hypotheses: {
+                text: string;
+                supporting_claims: string[];
+                /** @enum {string} */
+                confidence: "low" | "medium" | "high";
+            }[];
+            gaps: string[];
+            recommended_actions: {
+                text: string;
+                /** @enum {string} */
+                subsystem: "vpn" | "cloud" | "netguard" | "lab";
+                /** @constant */
+                requires_human: true;
+            }[];
+        };
+        AIValidation: {
+            valid: boolean;
+            /** @enum {string} */
+            status: "validated" | "needs_review";
+            claims: number;
+            cited: number;
+            problems: {
+                where: string;
+                rule: string;
+                detail: string;
+            }[];
+            unverified_claims: string[];
+        };
+        AIStep: {
+            seq: number;
+            /** @enum {string} */
+            kind: "tool" | "model";
+            name: string;
+            arguments: Record<string, never>;
+            output_sha256: string;
+            evidence_ids: string[];
+            error: string;
+            duration_ms: number;
+            input_tokens: number;
+            output_tokens: number;
+            bytes_sent: number;
+        };
+        AIInvestigation: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            incident_id: string;
+            /** @enum {string} */
+            engine: "offline" | "claude";
+            model: string;
+            /** @enum {string} */
+            status: "queued" | "running" | "validated" | "needs_review" | "budget_exceeded" | "failed";
+            error: string;
+            usage: components["schemas"]["AIUsage"];
+            requested_by: string;
+            requested_by_name: string;
+            /** Format: date-time */
+            created_at: string | null;
+            /** Format: date-time */
+            started_at?: string;
+            /** Format: date-time */
+            finished_at?: string;
+            report?: components["schemas"]["AIReport"];
+            validation?: components["schemas"]["AIValidation"];
+            approval?: components["schemas"]["AIApprovalInfo"];
+        };
+        AIInvestigationDetail: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            incident_id: string;
+            /** @enum {string} */
+            engine: "offline" | "claude";
+            model: string;
+            /** @enum {string} */
+            status: "queued" | "running" | "validated" | "needs_review" | "budget_exceeded" | "failed";
+            error: string;
+            usage: components["schemas"]["AIUsage"];
+            requested_by: string;
+            requested_by_name: string;
+            /** Format: date-time */
+            created_at: string | null;
+            /** Format: date-time */
+            started_at?: string;
+            /** Format: date-time */
+            finished_at?: string;
+            report?: components["schemas"]["AIReport"];
+            validation?: components["schemas"]["AIValidation"];
+            approval?: components["schemas"]["AIApprovalInfo"];
+            steps: components["schemas"]["AIStep"][];
+        };
+        AIInvestigationList: {
+            items: components["schemas"]["AIInvestigation"][];
+        };
+        AIInvestigationCreate: {
+            /** Format: uuid */
+            incident_id: string;
+        };
+        AIApproval: {
+            note?: string;
         };
     };
     responses: {
@@ -4113,6 +4354,191 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+        };
+    };
+    listAIInvestigations: {
+        parameters: {
+            query?: {
+                incident_id?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Investigations. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIInvestigationList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    createAIInvestigation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AIInvestigationCreate"];
+            };
+        };
+        responses: {
+            /** @description The queued investigation. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIInvestigation"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["ValidationFailed"];
+            /** @description Today's model-token budget is used up (Claude engine only). */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description NetGuard could not be reached. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getAIInvestigation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ResourceID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The investigation. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIInvestigationDetail"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    approveAIInvestigation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ResourceID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AIApproval"];
+            };
+        };
+        responses: {
+            /** @description The approved investigation. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIInvestigation"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            /** @description NetGuard did not accept the note. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listAIAudit: {
+        parameters: {
+            query?: {
+                resource_type?: string;
+                resource_id?: string;
+                limit?: number;
+                before?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of entries. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditPage"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    verifyAIAudit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The verification result. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditVerification"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
         };
     };
     listNodes: {

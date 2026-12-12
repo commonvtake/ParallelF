@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/commonvtake/parallelf/pkg/authn"
@@ -11,7 +12,7 @@ import (
 )
 
 func TestRoleModel(t *testing.T) {
-	want := []string{"admin", "analyst", "lab-researcher", "lab-service", "operator", "owner", "viewer"}
+	want := []string{"admin", "ai-service", "analyst", "lab-researcher", "lab-service", "operator", "owner", "viewer"}
 	if got := Roles(); !reflect.DeepEqual(got, want) {
 		t.Fatalf("Roles() = %v, want %v", got, want)
 	}
@@ -44,7 +45,8 @@ func TestAllowedDeniesByDefault(t *testing.T) {
 
 func TestPermissionsForIsSortedUnion(t *testing.T) {
 	got := PermissionsFor([]string{"viewer", "analyst", "unknown"})
-	want := []string{"cloud.audit.read", "cloud.resources.read", "core.projects.read", "lab.resources.read",
+	want := []string{"ai.audit.read", "ai.investigations.read", "ai.investigations.run", "ai.reports.approve",
+		"cloud.audit.read", "cloud.resources.read", "core.projects.read", "lab.resources.read",
 		"network.alerts.triage", "network.audit.read", "network.resources.read", "system.status.read", "vpn.audit.read",
 		"vpn.devices.use", "vpn.resources.read"}
 	if !reflect.DeepEqual(got, want) {
@@ -87,7 +89,7 @@ func TestRequire(t *testing.T) {
 
 func TestCloudRoleModel(t *testing.T) {
 	cases := map[string][]string{
-		CloudResourcesRead:   {"admin", "analyst", "lab-researcher", "lab-service", "operator", "owner", "viewer"},
+		CloudResourcesRead:   {"admin", "ai-service", "analyst", "lab-researcher", "lab-service", "operator", "owner", "viewer"},
 		CloudWorkloadsManage: {"admin", "operator", "owner"},
 		CloudNetworksManage:  {"admin", "operator", "owner"},
 		CloudNodesManage:     {"admin", "owner"},
@@ -137,5 +139,21 @@ func TestLabServiceIsNarrow(t *testing.T) {
 	}
 	if !Allowed([]string{"lab-service"}, CloudLabProvision) || Allowed([]string{"owner"}, CloudLabProvision) {
 		t.Error("only the lab service account provisions through cloud.lab.provision")
+	}
+}
+
+func TestAIServiceIsReadOnly(t *testing.T) {
+	for _, perm := range PermissionsFor([]string{"ai-service"}) {
+		if !strings.HasSuffix(perm, ".read") {
+			t.Errorf("ai-service grants %s; it may only read", perm)
+		}
+	}
+	for _, perm := range []string{AIInvestigationsRun, AIReportsApprove} {
+		if Allowed([]string{"viewer"}, perm) || !Allowed([]string{"analyst"}, perm) {
+			t.Errorf("%s: analysts run and approve investigations, viewers only read them", perm)
+		}
+	}
+	if !Allowed([]string{"viewer"}, AIInvestigationsRead) {
+		t.Error("every human role reads investigations")
 	}
 }

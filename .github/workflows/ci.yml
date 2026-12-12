@@ -116,6 +116,8 @@ jobs:
       PF_NETGUARD_DB_PASSWORD: ci-netguard-runtime-password
       PF_LAB_OWNER_DB_PASSWORD: ci-lab-owner-password
       PF_LAB_DB_PASSWORD: ci-lab-runtime-password
+      PF_AI_OWNER_DB_PASSWORD: ci-ai-owner-password
+      PF_AI_DB_PASSWORD: ci-ai-runtime-password
     steps:
       - uses: actions/checkout@v6
 
@@ -146,7 +148,7 @@ jobs:
 
       - name: Apply migrations
         run: |
-          for svc in core cloud vpn netguard lab; do
+          for svc in core cloud vpn netguard lab ai; do
             owner_pw_var="PF_$(echo $svc | tr a-z A-Z)_OWNER_DB_PASSWORD"
             docker run --rm --network host \
               -v "$PWD/services/$svc/migrations:/migrations:ro" \
@@ -342,6 +344,9 @@ jobs:
 
       - name: Isolated lab environment (make verify-lab)
         run: make verify-lab
+
+      - name: AI investigation of the NetGuard incident (make verify-ai)
+        run: make verify-ai
 
       - uses: actions/setup-python@v6
         with:

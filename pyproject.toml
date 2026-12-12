@@ -47,6 +47,8 @@ ignore = [
 "tests/integration/test_vpn.py" = ["S603", "S607"]
 # The lab runner builds and runs the educational targets in an isolated container.
 "lab/**" = ["T201", "S603", "S607"]
+# SQL statements read better unwrapped.
+"services/ai/src/pf_aid/store.py" = ["E501"]
 
 [tool.mypy]
 python_version = "3.12"

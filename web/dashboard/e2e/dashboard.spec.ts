@@ -66,7 +66,7 @@ test("every section is reachable and unbuilt sections say so", async ({ page }) 
     { label: "VPN", path: "/vpn", implemented: true },
     { label: "Network Monitoring", path: "/network", implemented: true },
     { label: "Security Lab", path: "/lab", implemented: true },
-    { label: "AI Investigator", path: "/ai", implemented: false },
+    { label: "AI Investigator", path: "/ai", implemented: true },
     { label: "Settings", path: "/settings", implemented: true },
     { label: "Overview", path: "/", implemented: true },
   ];
@@ -79,13 +79,13 @@ test("every section is reachable and unbuilt sections say so", async ({ page }) 
   }
 });
 
-test("the AI Investigator page reports the service's capabilities as not implemented", async ({ page }) => {
+test("the AI Investigator page reports the service's capabilities as available", async ({ page }) => {
   await signIn(page, OWNER);
   await page.goto("/ai");
 
-  await expect(page.getByText("pf-aid")).toBeVisible();
   await expect(page.getByText("investigations", { exact: true })).toBeVisible();
-  await expect(page.getByText("Not implemented", { exact: true })).toHaveCount(3);
+  await expect(page.getByText("Available", { exact: true })).toHaveCount(3);
+  await expect(page.getByText("Not implemented", { exact: true })).toHaveCount(0);
 });
 
 test("an owner can create and delete a project in settings", async ({ page }) => {

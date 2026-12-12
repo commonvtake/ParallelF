@@ -83,6 +83,8 @@ def test_system_status_reports_every_component(
         ("netguard", "postgres"): "ok",
         ("lab", "postgres"): "ok",
         ("lab", "service-account"): "ok",
+        ("ai", "postgres"): "ok",
+        ("ai", "service-account"): "ok",
     }
     dependencies = [c for c in report["components"] if c["name"] == "postgres"]
     assert {c["kind"] for c in dependencies} == {"dependency"}

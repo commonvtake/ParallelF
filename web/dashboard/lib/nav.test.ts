@@ -17,7 +17,15 @@ describe("navigation", () => {
 
   it("marks the built sections as available", () => {
     const available = SECTIONS.filter((section) => section.status === "available").map((s) => s.label);
-    expect(available).toEqual(["Overview", "Cloud", "VPN", "Network Monitoring", "Security Lab", "Settings"]);
+    expect(available).toEqual([
+      "Overview",
+      "Cloud",
+      "VPN",
+      "Network Monitoring",
+      "Security Lab",
+      "AI Investigator",
+      "Settings",
+    ]);
   });
 
   it("has unique, absolute hrefs", () => {

@@ -6,22 +6,21 @@ ParallelF is a self-hosted platform that will combine a miniature cloud, a WireG
 
 [![ci](https://github.com/commonvtake/ParallelF/actions/workflows/ci.yml/badge.svg)](https://github.com/commonvtake/ParallelF/actions/workflows/ci.yml)
 
-## Status: Phase 5, ParallelF Security Lab
+## Status: Phase 6, AI Investigator
 
-The platform foundation, ParallelF Cloud, ParallelF VPN, ParallelF NetGuard and the Security Lab are in place. The AI Investigator is not built yet, and the dashboard says so on its page.
+The platform foundation, ParallelF Cloud, ParallelF VPN, ParallelF NetGuard, the Security Lab and the AI Investigator are in place.
 
 | Area | State |
 |---|---|
 | Sign-in through an OpenID Connect provider (Keycloak), roles and permissions | Working |
 | API gateway: token verification, routing, aggregated platform status | Working |
 | `pf-core` (Go): caller profile, projects, transactional event outbox on PostgreSQL | Working |
-| `pf-aid` (Python/FastAPI): service foundation with an authenticated capability listing | Working (no AI features) |
+| AI Investigator (`pf-aid`, Python/FastAPI): read-only investigation of an incident through six bounded tools, a report whose every claim is checked by a deterministic citation validator, approval onto the incident; Claude with an API key, or an offline investigator without one ([guide](docs/ai.md)) | Working |
 | ParallelF Cloud: KVM VMs and Docker containers on a registered host, scheduling, quotas, NAT/isolated/lab networks, metrics, audit log ([guide](docs/cloud.md)) | Working on one host |
 | ParallelF VPN: WireGuard enrolment with device-side keys, step-up activation that expires in the kernel, default-deny policies, sub-second revocation ([guide](docs/vpn.md)) | Working on one gateway |
 | ParallelF NetGuard: Suricata on the VPN interface and Cloud bridges only, attribution to workloads and VPN devices, five detectors, alert triage, incidents with append-only evidence, signed discovery scopes ([guide](docs/netguard.md)) | Working on one sensor host |
 | Security Lab: disposable environments that are READY only once the sensor has seen their egress attempts fail, five educational C targets with a mitigation matrix, experiments and findings carried to verified ([guide](docs/lab.md)) | Working; one profile (`isolated-vm`), Unity target deferred |
-| Dashboard: Overview, Cloud, VPN, Network Monitoring, Security Lab and Settings | Working |
-| Dashboard: AI Investigator | Not implemented; labelled as such |
+| Dashboard: Overview, Cloud, VPN, Network Monitoring, Security Lab, AI Investigator and Settings | Working |
 | Event bus (NATS JetStream), MFA policy, platform-wide audit log, observability stack | Not implemented; see the [roadmap](docs/architecture/10-roadmap-and-acceptance-criteria.md) |
 
 ## What runs locally
@@ -35,7 +34,7 @@ flowchart LR
     G --> C["pf-core<br/>Go"]
     G --> CL["pf-cloudd<br/>Go"]
     G --> A["pf-aid<br/>Python / FastAPI"]
-    C --> P[("PostgreSQL<br/>schemas core, cloud, vpn, netguard, lab")]
+    C --> P[("PostgreSQL<br/>schemas core, cloud, vpn, netguard, lab, ai")]
     G --> VP["pf-vpnd<br/>Go"]
     CL --> P
     VP --> P
@@ -45,6 +44,8 @@ flowchart LR
     LB --> P
     LB -->|"lab networks only"| CL
     LB -->|"isolation evidence"| NG
+    A --> P
+    A -->|"read-only tools"| NG
     N["pf-node-agent<br/>on the compute host"] -->|"desired-state sync"| CL
     N --> V["libvirt / KVM, Docker"]
     WA["pf-wg-agent<br/>on the gateway host"] -->|"long-poll sync"| VP
@@ -99,6 +100,12 @@ make lab-targets        # educational targets: mitigation matrix and exploit-che
 make verify-lab         # an environment proven isolated, a finding carried to verified, teardown
 ```
 
+And the AI Investigator can investigate the incident `verify-netguard` left behind ([AI guide](docs/ai.md)); set `PF_ANTHROPIC_API_KEY` in `.env` to use Claude instead of the offline investigator:
+
+```sh
+make verify-ai          # a validated, fully cited report, approved onto the incident
+```
+
 Then open <http://localhost:3000> and sign in as `owner` (full access) or `viewer` (read-only). Their generated passwords are `PF_DEV_OWNER_PASSWORD` and `PF_DEV_VIEWER_PASSWORD` in `.env`.
 
 | URL | What |
@@ -128,7 +135,7 @@ The first `make up` downloads base images and builds eight images, which takes s
 | `services/lab/` | `pf-labd` (Go): lab environments and their isolation proof, target catalogue, experiments, findings, store and migrations |
 | `lab/targets/` | Educational vulnerable programs with fixes, exploit-checks and the mitigation-matrix runner |
 | `services/gateway/` | `pf-gateway` (Go) |
-| `services/ai/` | `pf-aid` (Python, FastAPI) |
+| `services/ai/` | `pf-aid` (Python, FastAPI): tool layer, engines, citation validator, store and migrations |
 | `python/pf_common/` | Shared Python package: settings, logging, authentication, FastAPI application factory |
 | `web/dashboard/` | Dashboard (Next.js, React, TypeScript) and its Playwright tests |
 | `deploy/` | Compose stack, Dockerfile for Go services, PostgreSQL roles, Keycloak realm, the agent's systemd unit |
