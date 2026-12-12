@@ -44,7 +44,7 @@ export const SECTIONS: readonly Section[] = [
   {
     href: "/ai",
     label: "AI Investigator",
-    status: "not-implemented",
+    status: "available",
     summary: "Read-only, evidence-cited incident investigations.",
   },
   {

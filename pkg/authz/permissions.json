@@ -25,7 +25,11 @@
       "lab.environments.manage",
       "lab.resources.read",
       "lab.findings.manage",
-      "lab.audit.read"
+      "lab.audit.read",
+      "ai.investigations.read",
+      "ai.investigations.run",
+      "ai.reports.approve",
+      "ai.audit.read"
     ],
     "admin": [
       "system.status.read",
@@ -52,7 +56,11 @@
       "lab.resources.read",
       "lab.environments.manage",
       "lab.findings.manage",
-      "lab.audit.read"
+      "lab.audit.read",
+      "ai.investigations.read",
+      "ai.investigations.run",
+      "ai.reports.approve",
+      "ai.audit.read"
     ],
     "operator": [
       "system.status.read",
@@ -63,7 +71,8 @@
       "vpn.resources.read",
       "vpn.devices.use",
       "network.resources.read",
-      "lab.resources.read"
+      "lab.resources.read",
+      "ai.investigations.read"
     ],
     "analyst": [
       "system.status.read",
@@ -76,7 +85,11 @@
       "network.resources.read",
       "network.alerts.triage",
       "network.audit.read",
-      "lab.resources.read"
+      "lab.resources.read",
+      "ai.investigations.read",
+      "ai.investigations.run",
+      "ai.reports.approve",
+      "ai.audit.read"
     ],
     "lab-researcher": [
       "system.status.read",
@@ -88,7 +101,8 @@
       "lab.resources.read",
       "lab.environments.manage",
       "lab.findings.manage",
-      "lab.audit.read"
+      "lab.audit.read",
+      "ai.investigations.read"
     ],
     "viewer": [
       "system.status.read",
@@ -96,7 +110,8 @@
       "cloud.resources.read",
       "vpn.resources.read",
       "network.resources.read",
-      "lab.resources.read"
+      "lab.resources.read",
+      "ai.investigations.read"
     ],
     "lab-service": [
       "cloud.resources.read",
@@ -104,6 +119,11 @@
       "core.projects.read",
       "network.resources.read",
       "network.alerts.triage"
+    ],
+    "ai-service": [
+      "core.projects.read",
+      "cloud.resources.read",
+      "network.resources.read"
     ]
   }
 }

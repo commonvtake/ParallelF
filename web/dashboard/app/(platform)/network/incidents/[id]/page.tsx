@@ -3,12 +3,14 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { ApiError } from "@/components/api-error";
+import { InvestigateButton } from "@/components/ai/investigate-button";
 import { IncidentActions } from "@/components/network/incident-actions";
 import { Card, PageHeader } from "@/components/page-header";
 import { NETWORK_TABS, SectionTabs } from "@/components/section-tabs";
 import { StatusBadge } from "@/components/status-badge";
 import { gatewayGet, redirectIfUnauthorized } from "@/lib/api/gateway";
-import type { Me, NetworkEvidenceVerification, NetworkIncidentDetail } from "@/lib/api/types";
+import { engineLabel, investigationTone, statusLabel } from "@/lib/ai";
+import type { AIInvestigationList, Me, NetworkEvidenceVerification, NetworkIncidentDetail } from "@/lib/api/types";
 import { stateLabel } from "@/lib/cloud";
 import { formatTimestamp } from "@/lib/format";
 import { incidentStatusTone, partyLabel, severityTone } from "@/lib/netguard";
@@ -20,12 +22,14 @@ export default async function IncidentPage({ params }: { params: Promise<{ id: s
   const { id } = await params;
   const path = `/api/v1/network/incidents/${encodeURIComponent(id)}`;
   const session = await requireSession();
-  const [me, incident, verification] = await Promise.all([
+  const [me, incident, verification, investigations] = await Promise.all([
     gatewayGet<Me>(session, "/api/v1/core/me"),
     gatewayGet<NetworkIncidentDetail>(session, path),
     gatewayGet<NetworkEvidenceVerification>(session, `${path}/verify-evidence`),
+    gatewayGet<AIInvestigationList>(session, `/api/v1/ai/investigations?incident_id=${encodeURIComponent(id)}`),
   ]);
-  redirectIfUnauthorized(session, me, incident, verification);
+  redirectIfUnauthorized(session, me, incident, verification, investigations);
+  const canInvestigate = me.ok && me.data.permissions.includes("ai.investigations.run");
   if (!incident.ok && incident.status === 404) notFound();
   const canTriage = me.ok && me.data.permissions.includes("network.alerts.triage");
 
@@ -52,6 +56,29 @@ export default async function IncidentPage({ params }: { params: Promise<{ id: s
             {incident.data.summary ? (
               <p className="mt-3 text-sm text-slate-700">{incident.data.summary}</p>
             ) : null}
+          </Card>
+
+          <Card title="AI investigation">
+            {investigations.ok && investigations.data.items.length > 0 ? (
+              <ul className="mb-3 space-y-1 text-sm">
+                {investigations.data.items.map((inv) => (
+                  <li key={inv.id} className="flex flex-wrap items-center gap-2">
+                    <Link href={`/ai/investigations/${inv.id}`} className="hover:underline">
+                      {inv.created_at ? formatTimestamp(inv.created_at) : inv.id.slice(0, 8)}
+                    </Link>
+                    <StatusBadge tone={investigationTone(inv.status)}>{statusLabel(inv.status)}</StatusBadge>
+                    {inv.approval ? <StatusBadge tone="ok">Approved</StatusBadge> : null}
+                    <span className="text-xs text-slate-500">{engineLabel(inv)}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="mb-3 text-sm text-slate-600">
+                No investigation yet. The investigator reads this incident&apos;s alerts and telemetry through
+                read-only tools and writes a report in which every claim cites its evidence.
+              </p>
+            )}
+            {canInvestigate ? <InvestigateButton incidentId={incident.data.id} /> : null}
           </Card>
 
           <Card title={`Alerts (${incident.data.alerts.length})`}>

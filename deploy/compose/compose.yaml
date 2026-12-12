@@ -70,6 +70,8 @@ services:
       PF_NETGUARD_DB_PASSWORD: ${PF_NETGUARD_DB_PASSWORD:?}
       PF_LAB_OWNER_DB_PASSWORD: ${PF_LAB_OWNER_DB_PASSWORD:?run "make init" to add the new settings to .env}
       PF_LAB_DB_PASSWORD: ${PF_LAB_DB_PASSWORD:?}
+      PF_AI_OWNER_DB_PASSWORD: ${PF_AI_OWNER_DB_PASSWORD:?run "make init" to add the new settings to .env}
+      PF_AI_DB_PASSWORD: ${PF_AI_DB_PASSWORD:?}
     volumes:
       - ../postgres/init:/init:ro
     logging: *logging
@@ -159,6 +161,23 @@ services:
       - up
     logging: *logging
 
+  # Applies pf-aid's schema migrations.
+  migrate-ai:
+    image: migrate/migrate:v4.18.3
+    restart: "no"
+    depends_on:
+      db-init:
+        condition: service_completed_successfully
+    volumes:
+      - ../../services/ai/migrations:/migrations:ro
+    command:
+      - -path
+      - /migrations
+      - -database
+      - postgres://pf_ai_owner:${PF_AI_OWNER_DB_PASSWORD:?}@postgres:5432/parallelf?sslmode=disable&search_path=ai
+      - up
+    logging: *logging
+
   # OpenID Connect provider. Development mode: plain HTTP and an embedded
   # database. The realm is re-imported from deploy/keycloak/realm on every
   # fresh container, so the file in the repository is the source of truth.
@@ -179,6 +198,7 @@ services:
       # Substituted into the realm file at import.
       PF_OIDC_CLIENT_SECRET: ${PF_OIDC_CLIENT_SECRET:?}
       PF_LABD_CLIENT_SECRET: ${PF_LABD_CLIENT_SECRET:?run "make init" to add the new settings to .env}
+      PF_AID_CLIENT_SECRET: ${PF_AID_CLIENT_SECRET:?run "make init" to add the new settings to .env}
       PF_DEV_OWNER_PASSWORD: ${PF_DEV_OWNER_PASSWORD:?}
       PF_DEV_VIEWER_PASSWORD: ${PF_DEV_VIEWER_PASSWORD:?}
     volumes:
@@ -393,10 +413,25 @@ services:
       args:
         VERSION: ${PF_VERSION:-dev}
     restart: unless-stopped
+    depends_on:
+      migrate-ai:
+        condition: service_completed_successfully
+      keycloak:
+        condition: service_healthy
     environment:
       <<: *oidc-env
       PF_HTTP_PORT: "9006"
       PF_LOG_LEVEL: ${PF_LOG_LEVEL:-info}
+      PF_DATABASE_URL: postgres://pf_ai:${PF_AI_DB_PASSWORD:?}@postgres:5432/parallelf
+      PF_TOKEN_URL: http://keycloak:8080/realms/parallelf/protocol/openid-connect/token
+      PF_CLIENT_ID: parallelf-aid
+      PF_CLIENT_SECRET: ${PF_AID_CLIENT_SECRET:?}
+      PF_NETGUARD_URL: http://netguard:9004
+      PF_CLOUD_URL: http://cloud:9002
+      # Set PF_ANTHROPIC_API_KEY (in .env) to investigate with Claude; without
+      # it the offline investigator runs (fixed rules, no model provider).
+      PF_ANTHROPIC_API_KEY: ${PF_ANTHROPIC_API_KEY:-}
+      PF_AI_MODEL: ${PF_AI_MODEL:-claude-sonnet-5-5}
     healthcheck:
       test:
         - CMD

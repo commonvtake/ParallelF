@@ -41,6 +41,10 @@
       {
         "name": "lab-service",
         "description": "Service account of pf-labd: provisions lab networks and lab VMs only"
+      },
+      {
+        "name": "ai-service",
+        "description": "Service account of pf-aid: reads telemetry, alerts, incidents and workloads; changes nothing"
       }
     ]
   },
@@ -166,6 +170,34 @@
           }
         }
       ]
+    },
+    {
+      "clientId": "parallelf-aid",
+      "name": "ParallelF AI Investigator service",
+      "description": "Confidential client of pf-aid (client credentials). Its service account holds only the read-only ai-service role.",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${PF_AID_CLIENT_SECRET}",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "protocolMappers": [
+        {
+          "name": "parallelf-api-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.custom.audience": "parallelf-api",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ]
     }
   ],
   "users": [
@@ -211,6 +243,14 @@
       "serviceAccountClientId": "parallelf-labd",
       "realmRoles": [
         "lab-service"
+      ]
+    },
+    {
+      "username": "service-account-parallelf-aid",
+      "enabled": true,
+      "serviceAccountClientId": "parallelf-aid",
+      "realmRoles": [
+        "ai-service"
       ]
     }
   ]

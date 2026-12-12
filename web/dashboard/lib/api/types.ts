@@ -92,3 +92,14 @@ export type LabFinding = Schemas["LabFinding"];
 export type LabFindingList = Schemas["LabFindingList"];
 export type LabFindingCreate = Schemas["LabFindingCreate"];
 export type LabFindingUpdate = Schemas["LabFindingUpdate"];
+
+// AI Investigator
+export type AIUsage = Schemas["AIUsage"];
+export type AIReport = Schemas["AIReport"];
+export type AIValidation = Schemas["AIValidation"];
+export type AIStep = Schemas["AIStep"];
+export type AIInvestigation = Schemas["AIInvestigation"];
+export type AIInvestigationDetail = Schemas["AIInvestigationDetail"];
+export type AIInvestigationList = Schemas["AIInvestigationList"];
+export type AIInvestigationCreate = Schemas["AIInvestigationCreate"];
+export type AIApproval = Schemas["AIApproval"];

@@ -81,6 +81,7 @@ def test_viewer_profile_has_read_permissions_only(
     contract("Me", me)
     assert me["roles"] == ["viewer"]
     assert me["permissions"] == [
+        "ai.investigations.read",
         "cloud.resources.read",
         "core.projects.read",
         "lab.resources.read",

@@ -1572,8 +1572,8 @@ paths:
       tags: [ai]
       summary: AI Investigator service information
       description: |
-        Describes the service and which capabilities exist. Investigation
-        features are not implemented yet and are reported as such.
+        Describes the service, which capabilities exist and which engine
+        investigates (Claude, or the offline investigator).
       responses:
         "200":
           description: Service information.
@@ -1583,6 +1583,193 @@ paths:
                 $ref: "#/components/schemas/AIInfo"
         "401":
           $ref: "#/components/responses/Unauthorized"
+
+  /api/v1/ai/investigations:
+    get:
+      operationId: listAIInvestigations
+      tags:
+      - ai
+      summary: List investigations
+      description: Newest first. Requires `ai.investigations.read`.
+      parameters:
+      - name: incident_id
+        in: query
+        schema:
+          type: string
+          format: uuid
+      - name: limit
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 200
+      responses:
+        '200':
+          description: Investigations.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AIInvestigationList'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+    post:
+      operationId: createAIInvestigation
+      tags:
+      - ai
+      summary: Investigate an incident
+      description: 'Requires `ai.investigations.run`. Runs in the background: poll the investigation until its status is no longer `queued` or `running`. The investigator reads through bounded, read-only
+        tools as pf-aid''s service account and cannot change anything.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AIInvestigationCreate'
+      responses:
+        '202':
+          description: The queued investigation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AIInvestigation'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          description: Today's model-token budget is used up (Claude engine only).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '502':
+          description: NetGuard could not be reached.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /api/v1/ai/investigations/{id}:
+    parameters:
+    - $ref: '#/components/parameters/ResourceID'
+    get:
+      operationId: getAIInvestigation
+      tags:
+      - ai
+      summary: Get an investigation with its step log and report
+      responses:
+        '200':
+          description: The investigation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AIInvestigationDetail'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/ai/investigations/{id}/approve:
+    parameters:
+    - $ref: '#/components/parameters/ResourceID'
+    post:
+      operationId: approveAIInvestigation
+      tags:
+      - ai
+      summary: Approve a validated report onto its incident
+      description: Requires `ai.reports.approve`. pf-aid adds the report's summary to the incident's timeline with the caller's own token, so NetGuard also checks `network.alerts.triage`. Only `validated`
+        reports can be approved, once.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AIApproval'
+      responses:
+        '200':
+          description: The approved investigation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AIInvestigation'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '502':
+          description: NetGuard did not accept the note.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /api/v1/ai/audit:
+    get:
+      operationId: listAIAudit
+      tags:
+      - ai
+      summary: List the AI Investigator audit trail
+      description: Newest first. Requires `ai.audit.read`.
+      parameters:
+      - name: resource_type
+        in: query
+        schema:
+          type: string
+      - name: resource_id
+        in: query
+        schema:
+          type: string
+      - name: limit
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 500
+      - name: before
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+      responses:
+        '200':
+          description: A page of entries.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditPage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /api/v1/ai/audit/verify:
+    get:
+      operationId: verifyAIAudit
+      tags:
+      - ai
+      summary: Verify the AI Investigator audit chain
+      description: Requires `ai.audit.read`.
+      responses:
+        '200':
+          description: The verification result.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditVerification'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
 
   /api/v1/cloud/nodes:
     get:
@@ -4745,3 +4932,424 @@ components:
           type: string
         verification:
           type: string
+
+    AIUsage:
+      type: object
+      additionalProperties: false
+      required:
+      - tool_calls
+      - input_tokens
+      - output_tokens
+      - bytes_sent
+      properties:
+        tool_calls:
+          type: integer
+        input_tokens:
+          type: integer
+        output_tokens:
+          type: integer
+        bytes_sent:
+          type: integer
+          description: Bytes sent to the model provider (0 for the offline investigator).
+
+    AIApprovalInfo:
+      type: object
+      additionalProperties: false
+      required:
+      - by
+      - by_name
+      - at
+      - note
+      properties:
+        by:
+          type: string
+        by_name:
+          type: string
+        at:
+          type: string
+          format: date-time
+        note:
+          type: string
+
+    AIReport:
+      type: object
+      additionalProperties: false
+      required:
+      - summary
+      - severity_assessment
+      - confidence
+      - timeline
+      - claims
+      - hypotheses
+      - gaps
+      - recommended_actions
+      properties:
+        summary:
+          type: string
+        severity_assessment:
+          type: string
+          enum:
+          - info
+          - low
+          - medium
+          - high
+          - critical
+        confidence:
+          type: string
+          enum:
+          - low
+          - medium
+          - high
+        timeline:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required:
+            - time
+            - event
+            - evidence
+            properties:
+              time:
+                type: string
+              event:
+                type: string
+              evidence:
+                type: array
+                items:
+                  type: string
+        claims:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required:
+            - id
+            - text
+            - evidence
+            - entities
+            properties:
+              id:
+                type: string
+              text:
+                type: string
+              evidence:
+                type: array
+                items:
+                  type: string
+              entities:
+                type: object
+                additionalProperties: false
+                required:
+                - ips
+                - ports
+                - assets
+                properties:
+                  ips:
+                    type: array
+                    items:
+                      type: string
+                  ports:
+                    type: array
+                    items:
+                      type: integer
+                  assets:
+                    type: array
+                    items:
+                      type: string
+        hypotheses:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required:
+            - text
+            - supporting_claims
+            - confidence
+            properties:
+              text:
+                type: string
+              supporting_claims:
+                type: array
+                items:
+                  type: string
+              confidence:
+                type: string
+                enum:
+                - low
+                - medium
+                - high
+        gaps:
+          type: array
+          items:
+            type: string
+        recommended_actions:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required:
+            - text
+            - subsystem
+            - requires_human
+            properties:
+              text:
+                type: string
+              subsystem:
+                type: string
+                enum:
+                - vpn
+                - cloud
+                - netguard
+                - lab
+              requires_human:
+                type: boolean
+                const: true
+
+    AIValidation:
+      type: object
+      additionalProperties: false
+      required:
+      - valid
+      - status
+      - claims
+      - cited
+      - problems
+      - unverified_claims
+      properties:
+        valid:
+          type: boolean
+        status:
+          type: string
+          enum:
+          - validated
+          - needs_review
+        claims:
+          type: integer
+        cited:
+          type: integer
+        problems:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required:
+            - where
+            - rule
+            - detail
+            properties:
+              where:
+                type: string
+              rule:
+                type: string
+              detail:
+                type: string
+        unverified_claims:
+          type: array
+          items:
+            type: string
+
+    AIStep:
+      type: object
+      additionalProperties: false
+      required:
+      - seq
+      - kind
+      - name
+      - arguments
+      - output_sha256
+      - evidence_ids
+      - error
+      - duration_ms
+      - input_tokens
+      - output_tokens
+      - bytes_sent
+      properties:
+        seq:
+          type: integer
+        kind:
+          type: string
+          enum:
+          - tool
+          - model
+        name:
+          type: string
+        arguments:
+          type: object
+        output_sha256:
+          type: string
+        evidence_ids:
+          type: array
+          items:
+            type: string
+        error:
+          type: string
+        duration_ms:
+          type: integer
+        input_tokens:
+          type: integer
+        output_tokens:
+          type: integer
+        bytes_sent:
+          type: integer
+
+    AIInvestigation:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - incident_id
+      - engine
+      - model
+      - status
+      - error
+      - usage
+      - requested_by
+      - requested_by_name
+      - created_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        incident_id:
+          type: string
+          format: uuid
+        engine:
+          type: string
+          enum:
+          - offline
+          - claude
+        model:
+          type: string
+        status:
+          type: string
+          enum:
+          - queued
+          - running
+          - validated
+          - needs_review
+          - budget_exceeded
+          - failed
+        error:
+          type: string
+        usage:
+          $ref: '#/components/schemas/AIUsage'
+        requested_by:
+          type: string
+        requested_by_name:
+          type: string
+        created_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        started_at:
+          type: string
+          format: date-time
+        finished_at:
+          type: string
+          format: date-time
+        report:
+          $ref: '#/components/schemas/AIReport'
+        validation:
+          $ref: '#/components/schemas/AIValidation'
+        approval:
+          $ref: '#/components/schemas/AIApprovalInfo'
+
+    AIInvestigationDetail:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - incident_id
+      - engine
+      - model
+      - status
+      - error
+      - usage
+      - requested_by
+      - requested_by_name
+      - created_at
+      - steps
+      properties:
+        id:
+          type: string
+          format: uuid
+        incident_id:
+          type: string
+          format: uuid
+        engine:
+          type: string
+          enum:
+          - offline
+          - claude
+        model:
+          type: string
+        status:
+          type: string
+          enum:
+          - queued
+          - running
+          - validated
+          - needs_review
+          - budget_exceeded
+          - failed
+        error:
+          type: string
+        usage:
+          $ref: '#/components/schemas/AIUsage'
+        requested_by:
+          type: string
+        requested_by_name:
+          type: string
+        created_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        started_at:
+          type: string
+          format: date-time
+        finished_at:
+          type: string
+          format: date-time
+        report:
+          $ref: '#/components/schemas/AIReport'
+        validation:
+          $ref: '#/components/schemas/AIValidation'
+        approval:
+          $ref: '#/components/schemas/AIApprovalInfo'
+        steps:
+          type: array
+          items:
+            $ref: '#/components/schemas/AIStep'
+
+    AIInvestigationList:
+      type: object
+      additionalProperties: false
+      required:
+      - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/AIInvestigation'
+
+    AIInvestigationCreate:
+      type: object
+      additionalProperties: false
+      required:
+      - incident_id
+      properties:
+        incident_id:
+          type: string
+          format: uuid
+
+    AIApproval:
+      type: object
+      additionalProperties: false
+      required: []
+      properties:
+        note:
+          type: string
+          maxLength: 2000

@@ -53,3 +53,8 @@ export const LAB_TABS = [
   { href: "/lab/targets", label: "Targets" },
   { href: "/lab/audit", label: "Audit" },
 ] as const;
+
+export const AI_TABS = [
+  { href: "/ai", label: "Investigations" },
+  { href: "/ai/audit", label: "Audit" },
+] as const;

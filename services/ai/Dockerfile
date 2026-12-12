@@ -26,6 +26,8 @@ FROM python:${PYTHON_VERSION}-slim
 RUN groupadd --system --gid 10001 pf && \
     useradd --system --uid 10001 --gid pf --no-create-home --shell /usr/sbin/nologin pf
 COPY --from=build /app/.venv /app/.venv
+# The platform role model, shared with the Go services.
+COPY pkg/authz/permissions.json /app/permissions.json
 
 ARG VERSION=dev
 ENV PATH="/app/.venv/bin:${PATH}" \
