@@ -19,7 +19,7 @@ ParallelF is a self-hosted platform that combines a miniature cloud, a WireGuard
   - fuzzing and a secret scan.
 
   [Measured results](docs/testing.md): p95 11 ms at 50 requests/s; writes resume 1 s after a PostgreSQL restart; restore in 52 s; the platform's containers peak under 1 GB of RAM.
-- **Deployable.** A Helm chart is installed on real k3s in CI with restricted pods and default-deny NetworkPolicies. Terraform covers an AWS demo. Releases ship multi-arch images that are signed with cosign and carry SBOMs.
+- **Deployable.** A Helm chart is installed on real k3s in CI with restricted pods and default-deny NetworkPolicies. Terraform covers an AWS demo. A tag-triggered release pipeline builds multi-arch images, signs them with cosign and attaches SBOMs.
 - **Threat-modelled.** All 25 STRIDE threats are [mapped to the checks that verify them](docs/security/threat-verification.md), including the ones still open.
 
 Developed with Claude Code as a pair programmer. The [architecture documents](docs/architecture/README.md) and [decision records](docs/adr/README.md) explain each design choice.
