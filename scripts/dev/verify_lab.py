@@ -53,7 +53,10 @@ def wait_state(
 
 def console(workload_id: str) -> str:
     log = AGENT_DATA_DIR / "instances" / workload_id / "console.log"
-    out = subprocess.run(["sudo", "cat", str(log)], capture_output=True, text=True, check=False)
+    # errors="replace": the guest may be mid-way through a multi-byte character.
+    out = subprocess.run(
+        ["sudo", "cat", str(log)], capture_output=True, text=True, errors="replace", check=False
+    )
     return out.stdout
 
 
