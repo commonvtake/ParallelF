@@ -1,0 +1,127 @@
+# Release: multi-architecture images to GHCR, scanned, signed and attested,
+# and the Helm chart as an OCI artifact, for a version tag (v0.7.0).
+#
+# Images:  ghcr.io/<owner>/parallelf/<name>:<version>   (linux/amd64, linux/arm64)
+# Chart:   oci://ghcr.io/<owner>/charts/parallelf --version <version>
+name: release
+
+on:
+  push:
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: write       # the GitHub release
+  packages: write       # GHCR
+  id-token: write       # keyless cosign signing and attestations
+  attestations: write
+
+env:
+  REGISTRY: ghcr.io/${{ github.repository_owner }}/parallelf
+
+jobs:
+  images:
+    name: Image ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - { name: core, file: deploy/docker/go-service.Dockerfile, context: ., args: "SERVICE=core" }
+          - { name: cloud, file: deploy/docker/go-service.Dockerfile, context: ., args: "SERVICE=cloud\nBINARY=pf-cloudd" }
+          - { name: vpn, file: deploy/docker/go-service.Dockerfile, context: ., args: "SERVICE=vpn\nBINARY=pf-vpnd" }
+          - { name: netguard, file: deploy/docker/go-service.Dockerfile, context: ., args: "SERVICE=netguard\nBINARY=pf-netguardd" }
+          - { name: lab, file: deploy/docker/go-service.Dockerfile, context: ., args: "SERVICE=lab\nBINARY=pf-labd" }
+          - { name: gateway, file: deploy/docker/go-service.Dockerfile, context: ., args: "SERVICE=gateway" }
+          - { name: ai, file: services/ai/Dockerfile, context: ., args: "" }
+          - { name: dashboard, file: web/dashboard/Dockerfile, context: web/dashboard, args: "" }
+          - { name: backup, file: deploy/docker/backup.Dockerfile, context: ., args: "" }
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Version
+        id: v
+        run: echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push
+        id: build
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.context }}
+          file: ${{ matrix.file }}
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ env.REGISTRY }}/${{ matrix.name }}:${{ steps.v.outputs.version }}
+          build-args: |
+            ${{ matrix.args }}
+            VERSION=${{ steps.v.outputs.version }}
+            COMMIT=${{ github.sha }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.version=${{ steps.v.outputs.version }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          sbom: true
+          provenance: mode=max
+          cache-from: type=gha,scope=${{ matrix.name }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.name }}
+
+      - name: Scan for critical vulnerabilities (fixable ones fail the release)
+        run: |
+          docker run --rm aquasec/trivy:0.65.0 image --exit-code 1 --severity CRITICAL --ignore-unfixed \
+            --username "${{ github.actor }}" --password "${{ secrets.GITHUB_TOKEN }}" \
+            "${{ env.REGISTRY }}/${{ matrix.name }}@${{ steps.build.outputs.digest }}"
+
+      - uses: sigstore/cosign-installer@v3
+
+      - name: Sign (keyless, by digest)
+        run: cosign sign --yes "${{ env.REGISTRY }}/${{ matrix.name }}@${{ steps.build.outputs.digest }}"
+
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-name: ${{ env.REGISTRY }}/${{ matrix.name }}
+          subject-digest: ${{ steps.build.outputs.digest }}
+          push-to-registry: true
+
+  chart:
+    name: Helm chart and release notes
+    needs: images
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+      - uses: azure/setup-helm@v4
+
+      - name: Package and push the chart
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          make helm-files
+          helm package deploy/helm/parallelf --version "$version" --app-version "$version" -d dist
+          echo "${{ secrets.GITHUB_TOKEN }}" | helm registry login ghcr.io -u "${{ github.actor }}" --password-stdin
+          helm push "dist/parallelf-$version.tgz" "oci://ghcr.io/${{ github.repository_owner }}/charts"
+
+      - name: GitHub release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          cat > notes.md <<NOTES
+          Images (linux/amd64, linux/arm64; signed with cosign keyless, SBOM and provenance attached):
+          \`${{ env.REGISTRY }}/<core|cloud|vpn|netguard|lab|gateway|ai|dashboard|backup>:$version\`
+
+          Verify a signature:
+          \`cosign verify ${{ env.REGISTRY }}/gateway:$version --certificate-identity-regexp '^https://github.com/${{ github.repository }}/' --certificate-oidc-issuer https://token.actions.githubusercontent.com\`
+
+          Chart: \`helm install parallelf oci://ghcr.io/${{ github.repository_owner }}/charts/parallelf --version $version\`
+          NOTES
+          gh release create "$GITHUB_REF_NAME" "dist/parallelf-$version.tgz" --title "ParallelF $version" \
+            --notes-file notes.md --generate-notes

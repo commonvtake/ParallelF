@@ -1,0 +1,137 @@
+{{- /*
+Roles and schemas (db-init), then each service's migrations. Plain Jobs
+whose names carry a hash of what they run: an unchanged release leaves them
+alone (helm upgrade is a no-op), a changed one replaces them. They retry
+until PostgreSQL and, for migrations, the roles exist.
+*/ -}}
+{{- $root := . -}}
+{{- $init := .Files.Get "files/init/10-roles-and-schemas.sh" }}
+{{- if not $init }}{{ fail "files/ is empty: run `make helm-files` before installing the chart" }}{{ end }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: db-init
+  labels:
+    {{- include "pf.labels" . | nindent 4 }}
+data:
+  10-roles-and-schemas.sh: |
+    {{- $init | nindent 4 }}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: db-init-{{ $init | sha256sum | trunc 8 }}
+  labels:
+    {{- include "pf.labels" . | nindent 4 }}
+    app.kubernetes.io/name: db-init
+spec:
+  backoffLimit: 20
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: db-init
+        app.kubernetes.io/part-of: parallelf
+        parallelf.io/postgres-client: "true"
+    spec:
+      restartPolicy: OnFailure
+      automountServiceAccountToken: false
+      securityContext:
+        {{- include "pf.podSecurity" 70 | nindent 8 }}
+      initContainers:
+        {{- include "pf.waitForDatabase" (list . "") | nindent 8 }}
+      containers:
+        - name: db-init
+          image: {{ .Values.postgres.image }}
+          command: [sh, /init/10-roles-and-schemas.sh]
+          securityContext:
+            {{- include "pf.containerSecurity" true | nindent 12 }}
+          env:
+            {{- $keys := list "POSTGRES_PASSWORD" }}
+            {{- range $svc := list "CORE" "CLOUD" "VPN" "NETGUARD" "LAB" "AI" }}
+            {{- $keys = append $keys (printf "PF_%s_OWNER_DB_PASSWORD" $svc) }}
+            {{- $keys = append $keys (printf "PF_%s_DB_PASSWORD" $svc) }}
+            {{- end }}
+            {{- include "pf.secretEnv" (list .Values.secretName $keys) | nindent 12 }}
+            - { name: PGHOST, value: postgres }
+            - { name: PGPASSWORD, value: $(POSTGRES_PASSWORD) }
+            - { name: POSTGRES_USER, value: postgres }
+            - { name: POSTGRES_DB, value: parallelf }
+          resources:
+            {{- toYaml .Values.resources.default | nindent 12 }}
+          volumeMounts:
+            - { name: init, mountPath: /init, readOnly: true }
+      volumes:
+        - name: init
+          configMap: { name: db-init }
+{{- range $svc := list "core" "cloud" "vpn" "netguard" "lab" "ai" }}
+{{- $files := $root.Files.Glob (printf "files/migrations/%s/*.sql" $svc) }}
+{{- $hash := "" }}
+{{- range $path, $_ := $files }}{{ $hash = printf "%s%s%s" $hash $path ($root.Files.Get $path | sha256sum) }}{{ end }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: migrations-{{ $svc }}
+  labels:
+    {{- include "pf.labels" $root | nindent 4 }}
+data:
+  {{- range $path, $_ := $files }}
+  {{ base $path }}: |
+    {{- $root.Files.Get $path | nindent 4 }}
+  {{- end }}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: migrate-{{ $svc }}-{{ printf "%s%s" $hash $root.Values.migrateImage | sha256sum | trunc 8 }}
+  labels:
+    {{- include "pf.labels" $root | nindent 4 }}
+    app.kubernetes.io/name: migrate-{{ $svc }}
+spec:
+  backoffLimit: 20
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: migrate-{{ $svc }}
+        app.kubernetes.io/part-of: parallelf
+        parallelf.io/postgres-client: "true"
+    spec:
+      restartPolicy: OnFailure
+      automountServiceAccountToken: false
+      securityContext:
+        {{- include "pf.podSecurity" 65534 | nindent 8 }}
+      initContainers:
+        # The owner role exists once db-init has run.
+        - name: wait-for-role
+          image: {{ $root.Values.postgres.image }}
+          securityContext:
+            runAsUser: 70
+            runAsGroup: 70
+            {{- include "pf.containerSecurity" true | nindent 12 }}
+          env:
+            {{- include "pf.secretEnv" (list $root.Values.secretName (list (printf "PF_%s_OWNER_DB_PASSWORD" (upper $svc)))) | nindent 12 }}
+            - { name: PGPASSWORD, value: "$(PF_{{ upper $svc }}_OWNER_DB_PASSWORD)" }
+          command: [sh, -c, "until psql -h postgres -U pf_{{ $svc }}_owner -d parallelf -tAc 'SELECT 1' >/dev/null 2>&1; do sleep 2; done"]
+          resources:
+            {{- toYaml $root.Values.resources.default | nindent 12 }}
+      containers:
+        - name: migrate
+          image: {{ $root.Values.migrateImage }}
+          securityContext:
+            {{- include "pf.containerSecurity" true | nindent 12 }}
+          env:
+            {{- include "pf.secretEnv" (list $root.Values.secretName (list (printf "PF_%s_OWNER_DB_PASSWORD" (upper $svc)))) | nindent 12 }}
+          args:
+            - -path
+            - /migrations
+            - -database
+            - postgres://pf_{{ $svc }}_owner:$(PF_{{ upper $svc }}_OWNER_DB_PASSWORD)@postgres:5432/parallelf?sslmode=disable&search_path={{ $svc }}
+            - up
+          resources:
+            {{- toYaml $root.Values.resources.default | nindent 12 }}
+          volumeMounts:
+            - { name: migrations, mountPath: /migrations, readOnly: true }
+      volumes:
+        - name: migrations
+          configMap: { name: migrations-{{ $svc }} }
+{{- end }}

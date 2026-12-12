@@ -57,6 +57,100 @@ jobs:
       - name: Lint OpenAPI
         run: npx --yes @redocly/cli@2 lint api/openapi/parallelf.v1.yaml
 
+  ops:
+    name: Ops (alert rules, dashboards, Helm, Terraform)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Check the Prometheus config and unit-test the alert rules
+        run: make obs-check
+
+      - name: Dashboards are valid JSON with unique UIDs
+        run: |
+          python3 - <<'PY'
+          import json, pathlib
+          uids = [json.loads(p.read_text())["uid"] for p in pathlib.Path("deploy/observability/grafana/dashboards").glob("*.json")]
+          assert len(uids) == len(set(uids)) == 3, uids
+          print("dashboards:", ", ".join(sorted(uids)))
+          PY
+
+      - uses: azure/setup-helm@v4
+
+      - name: Helm lint and render (default and lab-prod values)
+        run: |
+          make helm-files
+          helm lint deploy/helm/parallelf --set backup.recipient=age1placeholder
+          helm template parallelf deploy/helm/parallelf -f deploy/helm/values-labprod.yaml \
+            --set backup.recipient=age1placeholder > /tmp/labprod.yaml
+          echo "rendered $(grep -c '^kind:' /tmp/labprod.yaml) objects"
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_wrapper: false
+
+      - uses: terraform-linters/setup-tflint@v4
+
+      - name: Terraform fmt, validate and tflint
+        run: |
+          terraform fmt -check -recursive deploy/terraform
+          terraform -chdir=deploy/terraform/envs/aws-demo init -backend=false -input=false
+          terraform -chdir=deploy/terraform/envs/aws-demo validate
+          cd deploy/terraform && tflint --init && tflint --recursive
+
+      - name: Trivy misconfiguration scan (Terraform, Helm chart, Dockerfiles)
+        run: |
+          docker run --rm -v "$PWD:/src:ro" -w /src aquasec/trivy:0.65.0 config \
+            --exit-code 1 --severity HIGH,CRITICAL --ignorefile .trivyignore \
+            --skip-dirs deploy/terraform/envs/aws-demo/.terraform .
+
+  kubernetes:
+    name: Kubernetes (Helm chart on k3s, restricted pods, NetworkPolicy, backup)
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Create .env with generated secrets
+        run: make init
+
+      - uses: azure/setup-helm@v4
+
+      - name: Install k3s and age
+        run: |
+          sudo apt-get install -y --no-install-recommends age
+          curl -sfL https://get.k3s.io | INSTALL_K3S_CHANNEL=v1.33 sh -s - --write-kubeconfig-mode 644 --disable traefik
+          for _ in $(seq 60); do sudo k3s kubectl get nodes -o name 2>/dev/null | grep -q node/ && break; sleep 2; done
+          sudo k3s kubectl wait --for=condition=Ready node --all --timeout=120s
+          k3s --version
+
+      - name: Deploy the chart and check it
+        run: scripts/ci/k3s-e2e.sh
+
+      # The release workflow scans the published images the same way.
+      - name: Scan the images for fixable critical vulnerabilities
+        run: |
+          for image in core cloud vpn netguard lab gateway ai dashboard backup; do
+            echo "== parallelf/$image:ci"
+            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.65.0 image \
+              --exit-code 1 --severity CRITICAL --ignore-unfixed --no-progress "parallelf/$image:ci"
+          done
+
+      - name: Cluster state
+        if: failure()
+        run: |
+          export KUBECONFIG=/etc/rancher/k3s/k3s.yaml
+          kubectl -n parallelf get all,jobs,pvc,networkpolicy -o wide || true
+          kubectl -n parallelf get events --sort-by=.lastTimestamp | tail -60 || true
+          for p in $(kubectl -n parallelf get pods -o name); do echo "== $p"; kubectl -n parallelf logs "$p" --all-containers --tail=40 || true; done
+          echo "== postgres-0 (first lines, current and previous container)"
+          kubectl -n parallelf logs postgres-0 | head -60 || true
+          kubectl -n parallelf logs postgres-0 --previous | head -60 || true
+          kubectl -n parallelf describe pod postgres-0 | tail -40 || true
+          echo "== kernel: AppArmor and seccomp denials"
+          sudo dmesg | grep -i -E "apparmor=\"DENIED\"|audit.*(signal|ptrace)" | tail -30 || true
+
   lab-targets:
     name: Lab targets (mitigation matrix and exploit-checks, no network)
     runs-on: ubuntu-latest
@@ -270,7 +364,7 @@ jobs:
   stack:
     name: Stack (Compose, compute host with KVM, integration and end-to-end tests)
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v6
 
@@ -382,6 +476,19 @@ jobs:
         env:
           PF_REQUIRE_CLOUD_NODE: "1"
         run: make test-e2e
+
+      # Last: it stops pf-cloudd to prove the ServiceDown alert fires.
+      - name: Observability (make obs-up, make verify-obs)
+        run: |
+          make obs-up || { docker compose --env-file .env -f deploy/compose/compose.yaml --profile obs logs --tail 60 prometheus grafana; exit 1; }
+          make verify-obs
+
+      # Destructive, so after everything else: back up, delete the database
+      # volume, restore, and check that nothing was lost.
+      - name: Restore drill (make restore-drill)
+        run: |
+          sudo apt-get install -y --no-install-recommends age
+          make restore-drill
 
       - name: Compute host state
         if: always()

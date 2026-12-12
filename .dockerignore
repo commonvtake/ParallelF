@@ -19,3 +19,4 @@ bin
 !.env.example
 coverage.out
 services/netguard-sensor
+backups/

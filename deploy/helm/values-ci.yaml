@@ -1,0 +1,11 @@
+# CI: images built in the job and imported into k3s; nothing exposed beyond
+# port-forwards to localhost, so the issuer is the same as in Compose.
+image:
+  registry: parallelf
+  tag: ci
+  pullPolicy: Never
+publicUrls:
+  dashboard: http://localhost:3000
+  keycloak: http://localhost:8080
+postgres:
+  appArmorProfile: parallelf-default   # loaded by make k8s-apparmor

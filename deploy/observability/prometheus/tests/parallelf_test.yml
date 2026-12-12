@@ -1,0 +1,82 @@
+# promtool test rules deploy/observability/prometheus/tests/parallelf_test.yml
+rule_files:
+  - ../rules/parallelf.yml
+evaluation_interval: 15s
+
+tests:
+  - name: a service that stops answering is reported after a minute
+    interval: 15s
+    input_series:
+      - series: 'up{job="platform",service="cloud",instance="cloud:9100"}'
+        values: "1 1 1 0 0 0 0 0 0"
+      - series: 'up{job="platform",service="core",instance="core:9100"}'
+        values: "1 1 1 1 1 1 1 1 1"
+    alert_rule_test:
+      - eval_time: 45s
+        alertname: ServiceDown
+        exp_alerts: []
+      - eval_time: 2m
+        alertname: ServiceDown
+        exp_alerts:
+          - exp_labels: { severity: critical, job: platform, service: cloud, instance: "cloud:9100" }
+            exp_annotations:
+              summary: "cloud is down"
+              description: "Prometheus has not scraped cloud (cloud:9100) for over a minute."
+
+  - name: errors above 5 percent with real traffic
+    interval: 1m
+    input_series:
+      - series: 'pf_http_requests_total{service="vpn",code="200"}'
+        values: "0+60x20"
+      - series: 'pf_http_requests_total{service="vpn",code="500"}'
+        values: "0+10x20"
+      - series: 'pf_http_requests_total{service="core",code="200"}'
+        values: "0+60x20"
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: HighErrorRate
+        exp_alerts:
+          - exp_labels: { severity: warning, service: vpn }
+            exp_annotations:
+              summary: "vpn: more than 5% of requests fail"
+              description: "14.29% of vpn's requests answered 5xx over 5 minutes."
+
+  - name: a lab egress alert closed by the self-test does not page
+    interval: 30s
+    input_series:
+      - series: pf_netguard_open_critical_alerts
+        values: "0 1 0 0 0 0 0 0 1 1 1 1 1 1"
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: CriticalNetworkAlertOpen
+        exp_alerts: []
+      - eval_time: 6m30s
+        alertname: CriticalNetworkAlertOpen
+        exp_alerts:
+          - exp_labels: { severity: critical }
+            exp_annotations:
+              summary: "1 critical NetGuard alert(s) open"
+              description: "A critical alert (for example a lab egress attempt) has been open for 2 minutes. Lab isolation self-tests close theirs within seconds."
+
+  - name: a failed lab environment and failing investigations
+    interval: 1m
+    input_series:
+      - series: pf_lab_environments_failed
+        values: "0 0 0 1 1 1"
+      - series: 'pf_ai_investigations_total{engine="offline",status="failed"}'
+        values: "0 1 2 3 4 5"
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: LabEnvironmentFailed
+        exp_alerts:
+          - exp_labels: { severity: warning }
+            exp_annotations:
+              summary: "A lab environment ended FAILED"
+              description: "Check its isolation result: a FAILED environment is a breach, an unobserved probe or a provisioning error."
+      - eval_time: 5m
+        alertname: AIInvestigationsFailing
+        exp_alerts:
+          - exp_labels: { severity: warning, engine: offline, status: failed }
+            exp_annotations:
+              summary: "AI investigations are failing"
+              description: "5 investigations failed or exceeded their budget in the last hour."

@@ -1,0 +1,45 @@
+#cloud-config
+# Bootstraps the demo node: k3s, Helm, the ParallelF chart from GHCR images,
+# and the WireGuard gateway agent on the host. Progress: /var/log/parallelf-bootstrap.log
+package_update: true
+packages: [git, make, age, curl, wireguard-tools, nftables, conntrack, python3, unzip]
+write_files:
+  - path: /usr/local/sbin/parallelf-bootstrap
+    permissions: "0700"
+    content: |
+      #!/bin/bash
+      set -euxo pipefail
+      exec > >(tee -a /var/log/parallelf-bootstrap.log) 2>&1
+      export HOME=/root KUBECONFIG=/etc/rancher/k3s/k3s.yaml
+      curl -sfL https://get.k3s.io | INSTALL_K3S_CHANNEL=v1.33 sh -s - --write-kubeconfig-mode 600 --disable traefik
+      curl -fsSL https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3 | bash
+      arch=$(dpkg --print-architecture)
+      curl -fsSL "https://go.dev/dl/$(curl -fsSL 'https://go.dev/VERSION?m=text' | head -1).linux-$arch.tar.gz" | tar -C /usr/local -xz
+      export PATH=$PATH:/usr/local/go/bin
+      git clone --depth 1 --branch "${git_ref}" "${git_url}" /opt/parallelf
+      cd /opt/parallelf
+      make init
+      make backup-key
+      recipient=$(age-keygen -y /root/.config/parallelf/backup.agekey)
+      cat > /opt/parallelf/values-aws.yaml <<VALUES
+      image: { tag: "${image_tag}" }
+      publicUrls: { dashboard: "http://10.255.0.1:30000", keycloak: "http://10.255.0.1:30080" }
+      expose:
+        gateway: { type: NodePort, nodePort: 30800 }
+        dashboard: { type: NodePort, nodePort: 30000 }
+        keycloak: { type: NodePort, nodePort: 30080 }
+        agents: { type: NodePort, cloudNodePort: 30102, vpnNodePort: 30103, netguardNodePort: 30104 }
+      backup: { enabled: true, recipient: "$recipient" }
+      VALUES
+      make deploy-labprod VALUES=/opt/parallelf/values-aws.yaml
+      make vpn-gateway-setup
+      make wg-agent-build
+      set -a; . ./.env; set +a
+      PF_WGA_VPN_URL=http://127.0.0.1:30103 scripts/dev/wg-agent-install.sh bin/pf-wg-agent
+      # NodePorts answer only on the WireGuard interface; the security group
+      # already admits nothing but UDP 51820.
+      nft -f deploy/systemd/nodeport-wireguard-only.nft
+      # The age private key leaves the node: copy it off with SSM, then delete it here.
+      echo "ParallelF ready. Backups: s3://${backup_bucket}"
+runcmd:
+  - [/usr/local/sbin/parallelf-bootstrap]

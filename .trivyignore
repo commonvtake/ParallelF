@@ -1,0 +1,13 @@
+# Documented exceptions to `trivy config` (HIGH/CRITICAL). Exceptions tied to
+# a single line are inline (#trivy:ignore) next to the code they excuse.
+
+# S3 access logging for the demo backup bucket: the bucket holds age-encrypted
+# dumps, writes come only from the node's role, and CloudTrail records API use.
+AVD-AWS-0089
+# VPC flow logs: a one-node demo that admits only WireGuard; flow logs would
+# need a log group and IAM role billed by volume. NetGuard sees the traffic.
+AVD-AWS-0178
+# S3 encryption with a customer-managed KMS key: the bucket uses SSE-KMS with
+# the AWS-managed key (no monthly key cost), and the objects are already
+# age-encrypted by the platform.
+AVD-AWS-0132

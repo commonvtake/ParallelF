@@ -1,0 +1,76 @@
+# ParallelF Helm chart values.
+#
+# Secrets are not values: create the Secret named by secretName from your
+# .env first (`make k8s-secret`), one key per variable (POSTGRES_PASSWORD,
+# PF_CORE_DB_PASSWORD, PF_OIDC_CLIENT_SECRET, ...).
+
+image:
+  # Images are <registry>/<name>:<tag>, e.g. ghcr.io/commonvtake/parallelf/core:0.7.0.
+  registry: ghcr.io/commonvtake/parallelf
+  tag: ""                   # defaults to the chart's appVersion
+  pullPolicy: IfNotPresent
+
+secretName: parallelf-env
+logLevel: info
+
+# URLs browsers use. Tokens carry the Keycloak URL as their issuer, so it
+# must be the same for browsers and services.
+publicUrls:
+  dashboard: http://localhost:3000
+  keycloak: http://localhost:8080
+
+postgres:
+  image: postgres:17-alpine
+  storage: 5Gi
+  storageClass: ""          # k3s: local-path (the default class)
+  # A Localhost AppArmor profile loaded on the node (make k8s-apparmor), or
+  # "" for the runtime default. Ubuntu 24.04 + k3s needs "parallelf-default":
+  # its default profile stops PostgreSQL's processes signalling each other.
+  appArmorProfile: ""
+
+keycloak:
+  image: quay.io/keycloak/keycloak:26.4
+
+migrateImage: migrate/migrate:v4.18.3
+
+ai:
+  model: claude-sonnet-5-5
+  # Set PF_ANTHROPIC_API_KEY in the Secret to use Claude; this opens egress
+  # to the internet on 443 for pf-aid only.
+  anthropicEgress: false
+
+# How each entry point is exposed. lab-prod: NodePort, with the node's
+# firewall admitting only WireGuard (see docs/deployment.md).
+expose:
+  gateway: { type: ClusterIP, nodePort: null }
+  dashboard: { type: ClusterIP, nodePort: null }
+  keycloak: { type: ClusterIP, nodePort: null }
+  # Endpoints the host agents (node agent, gateway agent, sensor) call.
+  agents: { type: ClusterIP, cloudNodePort: null, vpnNodePort: null, netguardNodePort: null }
+
+networkPolicy:
+  enabled: true
+  # Namespaces with this label may scrape /metrics.
+  monitoringNamespaceLabel: parallelf.io/monitoring
+
+backup:
+  enabled: true
+  schedule: "15 3 * * *"
+  # age public key the dumps are encrypted to (`make backup-key`).
+  recipient: ""
+  storage: 2Gi
+  keepDays: 14
+
+resources:
+  default:
+    requests: { cpu: 25m, memory: 48Mi }
+    limits: { memory: 256Mi }
+  postgres:
+    requests: { cpu: 50m, memory: 128Mi }
+    limits: { memory: 768Mi }
+  keycloak:
+    requests: { cpu: 100m, memory: 384Mi }
+    limits: { memory: 768Mi }
+  dashboard:
+    requests: { cpu: 25m, memory: 96Mi }
+    limits: { memory: 384Mi }

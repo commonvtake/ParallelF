@@ -1,0 +1,31 @@
+# Prometheus for the ParallelF Compose stack (profile "obs").
+# Go services expose /metrics on a separate, unpublished listener (:9100);
+# pf-aid serves /metrics on its own port, which the gateway never routes.
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+rule_files:
+  - /etc/prometheus/rules/*.yml
+
+scrape_configs:
+  - job_name: platform
+    static_configs:
+      - targets: ["core:9100"]
+        labels: { service: core }
+      - targets: ["cloud:9100"]
+        labels: { service: cloud }
+      - targets: ["vpn:9100"]
+        labels: { service: vpn }
+      - targets: ["netguard:9100"]
+        labels: { service: netguard }
+      - targets: ["lab:9100"]
+        labels: { service: lab }
+      - targets: ["gateway:9100"]
+        labels: { service: gateway }
+      - targets: ["ai:9006"]
+        labels: { service: ai }
+  - job_name: prometheus
+    static_configs:
+      - targets: ["localhost:9090"]
+        labels: { service: prometheus }

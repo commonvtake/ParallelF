@@ -1,0 +1,89 @@
+{{- $realm := .Files.Get "files/realm/parallelf-realm.json" }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: keycloak-realm
+  labels:
+    {{- include "pf.labels" . | nindent 4 }}
+data:
+  parallelf-realm.json: |
+    {{- $realm | nindent 4 }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: keycloak
+  labels:
+    {{- include "pf.labels" . | nindent 4 }}
+    app.kubernetes.io/name: keycloak
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: keycloak
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: keycloak
+        app.kubernetes.io/part-of: parallelf
+      annotations:
+        # Re-import when the realm changes (development mode keeps no state).
+        parallelf.io/realm-sha256: {{ $realm | sha256sum | trunc 16 }}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        {{- include "pf.podSecurity" 1000 | nindent 8 }}
+      containers:
+        - name: keycloak
+          image: {{ .Values.keycloak.image }}
+          args: [start-dev, --import-realm]
+          securityContext:
+            {{- include "pf.containerSecurity" false | nindent 12 }}
+          env:
+            {{- include "pf.secretEnv" (list .Values.secretName (list "KC_BOOTSTRAP_ADMIN_PASSWORD" "PF_OIDC_CLIENT_SECRET" "PF_LABD_CLIENT_SECRET" "PF_AID_CLIENT_SECRET" "PF_DEV_OWNER_PASSWORD" "PF_DEV_VIEWER_PASSWORD")) | nindent 12 }}
+            - { name: KC_BOOTSTRAP_ADMIN_USERNAME, value: admin }
+            - { name: KC_HOSTNAME, value: {{ .Values.publicUrls.keycloak | quote }} }
+            - { name: KC_HOSTNAME_BACKCHANNEL_DYNAMIC, value: "true" }
+            - { name: KC_HTTP_ENABLED, value: "true" }
+            - { name: KC_HEALTH_ENABLED, value: "true" }
+            - { name: JAVA_OPTS_KC_HEAP, value: "-Xms128m -Xmx512m" }
+          ports:
+            - { name: http, containerPort: 8080 }
+            - { name: management, containerPort: 9000 }
+          readinessProbe:
+            httpGet: { path: /health/ready, port: management }
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: { path: /health/live, port: management }
+            periodSeconds: 15
+            failureThreshold: 6
+          startupProbe:
+            httpGet: { path: /health/started, port: management }
+            periodSeconds: 5
+            failureThreshold: 60
+          resources:
+            {{- toYaml .Values.resources.keycloak | nindent 12 }}
+          volumeMounts:
+            - { name: realm, mountPath: /opt/keycloak/data/import, readOnly: true }
+      volumes:
+        - name: realm
+          configMap: { name: keycloak-realm }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: keycloak
+  labels:
+    {{- include "pf.labels" . | nindent 4 }}
+    app.kubernetes.io/name: keycloak
+spec:
+  type: {{ .Values.expose.keycloak.type }}
+  selector:
+    app.kubernetes.io/name: keycloak
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+      {{- with .Values.expose.keycloak.nodePort }}
+      nodePort: {{ . }}
+      {{- end }}

@@ -21,6 +21,7 @@ import (
 	"github.com/commonvtake/parallelf/pkg/httpx"
 	"github.com/commonvtake/parallelf/pkg/ids"
 	"github.com/commonvtake/parallelf/pkg/logging"
+	"github.com/commonvtake/parallelf/pkg/metrics"
 	"github.com/commonvtake/parallelf/pkg/version"
 	"github.com/commonvtake/parallelf/services/vpn/internal/agentapi"
 	"github.com/commonvtake/parallelf/services/vpn/internal/api"
@@ -67,6 +68,8 @@ func run() error {
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
+	metrics.SetBuildInfo(app.ServiceName, version.Version)
+	go metrics.Serve(ctx, logger)
 
 	db, err := store.Open(ctx, cfg.DatabaseURL, store.Options{
 		Encoder: events.NewEncoder(ids.NewV7, time.Now), PSK: psk, NewID: ids.NewV7, Now: time.Now,
@@ -95,16 +98,16 @@ func run() error {
 
 	var wg sync.WaitGroup
 	errs := make(chan error, 2)
-	serve := func(addr string, h http.Handler) {
+	serve := func(name, addr string, h http.Handler) {
 		defer wg.Done()
-		if err := httpx.Run(ctx, httpx.ServerOptions{Addr: addr, Handler: h, Logger: logger, ShutdownTimeout: cfg.ShutdownTimeout}); err != nil {
+		if err := httpx.Run(ctx, httpx.ServerOptions{Name: name, Addr: addr, Handler: h, Logger: logger, ShutdownTimeout: cfg.ShutdownTimeout}); err != nil {
 			errs <- err
 			stop()
 		}
 	}
 	wg.Add(3)
-	go serve(cfg.HTTPAddr, app.NewAPIHandler(deps))
-	go serve(cfg.AgentAddr, app.NewAgentHandler(deps))
+	go serve("api", cfg.HTTPAddr, app.NewAPIHandler(deps))
+	go serve("agent", cfg.AgentAddr, app.NewAgentHandler(deps))
 	go func() { defer wg.Done(); ctrl.Run(ctx) }()
 	wg.Wait()
 	close(errs)

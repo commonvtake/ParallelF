@@ -8,10 +8,15 @@ import (
 	"net"
 	"net/http"
 	"time"
+
+	"github.com/commonvtake/parallelf/pkg/metrics"
 )
 
 // ServerOptions configures Run.
 type ServerOptions struct {
+	// Name labels this listener's HTTP metrics ("api" when empty; services
+	// with an agent listener use "agent" for it).
+	Name            string
 	Addr            string
 	Handler         http.Handler
 	Logger          *slog.Logger
@@ -24,9 +29,12 @@ func Run(ctx context.Context, opts ServerOptions) error {
 	if opts.ShutdownTimeout <= 0 {
 		opts.ShutdownTimeout = 10 * time.Second
 	}
+	if opts.Name == "" {
+		opts.Name = "api"
+	}
 	srv := &http.Server{
 		Addr:              opts.Addr,
-		Handler:           opts.Handler,
+		Handler:           metrics.Instrument(opts.Name, opts.Handler),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       30 * time.Second,
 		WriteTimeout:      60 * time.Second,

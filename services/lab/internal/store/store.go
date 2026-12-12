@@ -65,6 +65,14 @@ func (s *Postgres) Close() { s.pool.Close() }
 // Ping checks the connection.
 func (s *Postgres) Ping(ctx context.Context) error { return s.pool.Ping(ctx) }
 
+// Gauge runs a fixed query returning one number, for a metrics gauge read at
+// scrape time. Callers pass only constant SQL.
+func (s *Postgres) Gauge(ctx context.Context, query string) (float64, error) {
+	var v float64
+	err := s.pool.QueryRow(ctx, query).Scan(&v)
+	return v, err
+}
+
 func (s *Postgres) now() time.Time { return s.opts.Now().UTC().Truncate(time.Microsecond) }
 
 func (s *Postgres) inTx(ctx context.Context, fn func(tx pgx.Tx) error) error {

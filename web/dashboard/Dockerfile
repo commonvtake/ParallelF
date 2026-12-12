@@ -20,6 +20,11 @@ RUN pnpm build
 
 # The standalone output contains the server and only the node_modules it uses.
 FROM node:${NODE_VERSION}-alpine
+# The server needs only node: drop the package managers the base image
+# bundles (fewer packages to patch; the image scan found a critical in npm's
+# own dependencies).
+RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
+      /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack
 WORKDIR /app
 ARG VERSION=dev
 ENV NODE_ENV=production \

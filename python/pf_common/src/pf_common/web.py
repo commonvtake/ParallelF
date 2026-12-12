@@ -18,6 +18,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from pf_common.auth import InvalidTokenError, Principal, TokenVerifier, bearer_token
 from pf_common.health import HealthCheck, HealthResponse, run_checks
+from pf_common.metrics import BUILD_INFO, MetricsMiddleware
 from pf_common.middleware import REQUEST_ID_HEADER, RequestContextMiddleware
 from pf_common.problems import (
     PROBLEM_MEDIA_TYPE,
@@ -130,6 +131,8 @@ def create_app(
     readiness_checks = dict(checks or {})
 
     app.add_middleware(RequestContextMiddleware)
+    app.add_middleware(MetricsMiddleware)  # outermost: measures everything, serves /metrics
+    BUILD_INFO.set(1, service, version)
     app.add_exception_handler(ProblemError, _handle_problem)
     app.add_exception_handler(StarletteHTTPException, _handle_http_exception)
     app.add_exception_handler(RequestValidationError, _handle_validation_error)

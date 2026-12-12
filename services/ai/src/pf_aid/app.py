@@ -33,10 +33,24 @@ from pf_aid.session import Budget, Session, Step
 from pf_aid.store import Actor, InvalidState, NotFound, Store
 from pf_aid.tools import ReadAPI
 from pf_common.auth import OIDCTokenVerifier, Principal, TokenVerifier, bearer_token
+from pf_common.metrics import REGISTRY
 from pf_common.problems import FieldError, ProblemError, not_found
 from pf_common.web import create_app, require_principal
 
 logger = logging.getLogger(SERVICE_NAME)
+
+INVESTIGATIONS = REGISTRY.counter(
+    "pf_ai_investigations_total",
+    "Finished investigations, by engine and outcome.",
+    "engine",
+    "status",
+)
+MODEL_TOKENS = REGISTRY.counter(
+    "pf_ai_model_tokens_total", "Model tokens used by investigations, by direction.", "direction"
+)
+TOOL_CALLS = REGISTRY.counter(
+    "pf_ai_tool_calls_total", "Read-only tool calls made by investigations, by tool.", "tool"
+)
 UUID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 
 
@@ -108,6 +122,12 @@ class Runtime:
         session = Session(self.read_api, incident_id, budget=self.budget, record=record)
         outcome = await run(self.engine, session)
         await self.store.finish(iid, outcome, session)
+        INVESTIGATIONS.inc(self.engine.name, outcome.status)
+        MODEL_TOKENS.inc("input", amount=session.input_tokens)
+        MODEL_TOKENS.inc("output", amount=session.output_tokens)
+        for step in session.steps:
+            if step.kind == "tool":
+                TOOL_CALLS.inc(step.name)
         logger.info(
             "investigation finished",
             extra={

@@ -11,6 +11,7 @@ import (
 	"flag"
 	"fmt"
 	"log/slog"
+	"math"
 	"net/http"
 	"os"
 	"os/signal"
@@ -23,6 +24,7 @@ import (
 	"github.com/commonvtake/parallelf/pkg/httpx"
 	"github.com/commonvtake/parallelf/pkg/ids"
 	"github.com/commonvtake/parallelf/pkg/logging"
+	"github.com/commonvtake/parallelf/pkg/metrics"
 	"github.com/commonvtake/parallelf/pkg/version"
 	"github.com/commonvtake/parallelf/services/netguard/internal/api"
 	"github.com/commonvtake/parallelf/services/netguard/internal/app"
@@ -59,6 +61,8 @@ func run() error {
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
+	metrics.SetBuildInfo(app.ServiceName, version.Version)
+	go metrics.Serve(ctx, logger)
 
 	db, err := store.Open(ctx, cfg.DatabaseURL, store.Options{
 		Encoder: events.NewEncoder(ids.NewV7, time.Now), NewID: ids.NewV7, Now: time.Now,
@@ -67,6 +71,9 @@ func run() error {
 	if err != nil {
 		return err
 	}
+	registerGauge(ctx, db, "pf_netguard_open_critical_alerts", "Open or acknowledged critical NetGuard alerts.", `SELECT count(*)::float8 FROM netguard.alerts WHERE severity = 'critical' AND status IN ('open', 'acknowledged')`)
+	registerGauge(ctx, db, "pf_netguard_open_alerts", "Open or acknowledged NetGuard alerts.", `SELECT count(*)::float8 FROM netguard.alerts WHERE status IN ('open', 'acknowledged')`)
+	registerGauge(ctx, db, "pf_netguard_sensor_last_seen_age_seconds", "Seconds since the most recently seen sensor reported (NaN without sensors).", `SELECT COALESCE(EXTRACT(EPOCH FROM now() - max(last_seen_at)), 'NaN')::float8 FROM netguard.sensors`)
 	defer db.Close()
 	if err := db.EnsureInfrastructure(ctx, cfg.Infrastructure); err != nil {
 		return err
@@ -88,16 +95,16 @@ func run() error {
 
 	var wg sync.WaitGroup
 	errs := make(chan error, 2)
-	serve := func(addr string, h http.Handler) {
+	serve := func(name, addr string, h http.Handler) {
 		defer wg.Done()
-		if err := httpx.Run(ctx, httpx.ServerOptions{Addr: addr, Handler: h, Logger: logger, ShutdownTimeout: cfg.ShutdownTimeout}); err != nil {
+		if err := httpx.Run(ctx, httpx.ServerOptions{Name: name, Addr: addr, Handler: h, Logger: logger, ShutdownTimeout: cfg.ShutdownTimeout}); err != nil {
 			errs <- err
 			stop()
 		}
 	}
 	wg.Add(3)
-	go serve(cfg.HTTPAddr, app.NewAPIHandler(deps))
-	go serve(cfg.SensorAddr, app.NewSensorHandler(deps))
+	go serve("api", cfg.HTTPAddr, app.NewAPIHandler(deps))
+	go serve("sensor", cfg.SensorAddr, app.NewSensorHandler(deps))
 	go func() { defer wg.Done(); ctrl.Run(ctx) }()
 	wg.Wait()
 	close(errs)
@@ -106,4 +113,18 @@ func run() error {
 		all = append(all, err)
 	}
 	return errors.Join(all...)
+}
+
+// registerGauge exposes the result of a constant query as a metrics gauge,
+// read at scrape time; a failed query omits the sample.
+func registerGauge(ctx context.Context, db *store.Postgres, name, help, query string) {
+	metrics.Default.NewGaugeFunc(name, help, func() float64 {
+		qctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+		defer cancel()
+		v, err := db.Gauge(qctx, query)
+		if err != nil {
+			return math.NaN()
+		}
+		return v
+	})
 }

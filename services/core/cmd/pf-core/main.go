@@ -17,6 +17,7 @@ import (
 	"github.com/commonvtake/parallelf/pkg/httpx"
 	"github.com/commonvtake/parallelf/pkg/ids"
 	"github.com/commonvtake/parallelf/pkg/logging"
+	"github.com/commonvtake/parallelf/pkg/metrics"
 	"github.com/commonvtake/parallelf/pkg/version"
 	"github.com/commonvtake/parallelf/services/core/internal/app"
 	coreconfig "github.com/commonvtake/parallelf/services/core/internal/config"
@@ -53,6 +54,8 @@ func run() error {
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
+	metrics.SetBuildInfo(app.ServiceName, version.Version)
+	go metrics.Serve(ctx, logger)
 
 	db, err := store.Open(ctx, cfg.DatabaseURL)
 	if err != nil {

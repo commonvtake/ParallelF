@@ -41,5 +41,8 @@ RUN --mount=type=cache,target=/go/pkg/mod \
 # binary's own -healthcheck flag.
 FROM gcr.io/distroless/static-debian12:nonroot
 COPY --from=build /out/service /service
+# pf-labd's catalogue of educational targets (small text files; Compose
+# mounts the working copy over it, Kubernetes uses this one).
+COPY lab/targets /lab/targets
 USER nonroot:nonroot
 ENTRYPOINT ["/service"]

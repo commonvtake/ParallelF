@@ -28,7 +28,7 @@ up: init ## Build and start the whole stack, then wait until it is ready
 
 .PHONY: down
 down: ## Stop the stack (data is kept)
-	$(COMPOSE) down
+	$(COMPOSE) --profile obs down
 
 .PHONY: clean
 clean: ## Stop the stack and delete its data volumes
@@ -176,6 +176,97 @@ verify-netguard: ## IDS canary, port scan, DNS anomaly, attribution, triage and 
 .PHONY: lab-targets
 lab-targets: ## Build the educational targets in the mitigation matrix and run their exploit-checks (no network)
 	scripts/lab/run-targets.sh
+
+.PHONY: backup-key
+backup-key: ## Create an age key pair for backups (private key outside the repository) and print the recipient
+	@mkdir -p $(HOME)/.config/parallelf && chmod 700 $(HOME)/.config/parallelf
+	@test -f $(HOME)/.config/parallelf/backup.agekey || age-keygen -o $(HOME)/.config/parallelf/backup.agekey 2>/dev/null
+	@echo "Private key: $(HOME)/.config/parallelf/backup.agekey (keep a copy offline; it is the only way to restore)"
+	@echo "Add to .env: PF_BACKUP_AGE_RECIPIENT=$$(age-keygen -y $(HOME)/.config/parallelf/backup.agekey)"
+
+.PHONY: backup
+backup: ## Encrypted pg_dump of every schema into backups/<timestamp>/ (needs PF_BACKUP_AGE_RECIPIENT)
+	@scripts/ops/backup.sh
+
+.PHONY: restore
+restore: ## Restore BACKUP=backups/<timestamp> (needs PF_BACKUP_AGE_IDENTITY); see docs/runbooks/restore.md
+	@scripts/ops/restore.sh "$(BACKUP)"
+
+.PHONY: restore-drill
+restore-drill: ## Back up, destroy the database volume, restore, and prove nothing was lost (destructive)
+	@python3 scripts/dev/restore_drill.py
+
+# --- Kubernetes (k3s, lab-prod) ------------------------------------------------
+K8S_NS ?= parallelf
+HELM_FILES = deploy/helm/parallelf/files
+
+.PHONY: helm-files
+helm-files: ## Copy migrations, the realm and the db-init script into the chart (generated, not committed)
+	@rm -rf $(HELM_FILES) && mkdir -p $(HELM_FILES)/init $(HELM_FILES)/realm
+	@for svc in core cloud vpn netguard lab ai; do mkdir -p $(HELM_FILES)/migrations/$$svc && cp services/$$svc/migrations/*.up.sql $(HELM_FILES)/migrations/$$svc/; done
+	@cp deploy/postgres/init/10-roles-and-schemas.sh $(HELM_FILES)/init/
+	@cp deploy/keycloak/realm/parallelf-realm.json $(HELM_FILES)/realm/
+	@echo "chart files refreshed in $(HELM_FILES)"
+
+.PHONY: k8s-apparmor
+k8s-apparmor: ## Load the parallelf-default AppArmor profile on this node (PostgreSQL needs it on Ubuntu 24.04 + k3s)
+	sudo apparmor_parser -r -W deploy/apparmor/parallelf-default
+
+.PHONY: k8s-namespace
+k8s-namespace: ## Create the namespace with Pod Security "restricted" enforced
+	kubectl create namespace $(K8S_NS) --dry-run=client -o yaml | kubectl apply -f -
+	kubectl label --overwrite namespace $(K8S_NS) pod-security.kubernetes.io/enforce=restricted pod-security.kubernetes.io/warn=restricted
+
+.PHONY: k8s-secret
+k8s-secret: ## Create or update the Secret parallelf-env from .env
+	kubectl -n $(K8S_NS) create secret generic parallelf-env --from-env-file=.env --dry-run=client -o yaml | kubectl apply -f -
+
+.PHONY: deploy-labprod
+deploy-labprod: helm-files k8s-apparmor k8s-namespace k8s-secret ## Install or upgrade the chart (VALUES=deploy/helm/values-labprod.yaml) and wait until ready
+	helm upgrade --install parallelf deploy/helm/parallelf -n $(K8S_NS) -f $(or $(VALUES),deploy/helm/values-labprod.yaml)
+	scripts/ops/k8s-wait.sh $(K8S_NS) 600
+
+# --- AWS cloud-demo (Terraform) ------------------------------------------------
+TF_DIR = deploy/terraform/envs/aws-demo
+REGION ?= us-east-2
+
+.PHONY: aws-up
+aws-up: ## Create the AWS demo (needs AWS credentials and TF_VAR_budget_email); prints the WireGuard endpoint
+	terraform -chdir=$(TF_DIR) init -upgrade
+	terraform -chdir=$(TF_DIR) apply -var region=$(REGION)
+
+.PHONY: aws-down
+aws-down: ## Destroy the AWS demo, then check nothing billable is left
+	terraform -chdir=$(TF_DIR) destroy -var region=$(REGION)
+	@REGION=$(REGION) scripts/ops/aws-verify-clean.sh
+
+.PHONY: aws-verify-clean
+aws-verify-clean: ## List anything tagged project=parallelf, unattached Elastic IPs, volumes or snapshots
+	@REGION=$(REGION) scripts/ops/aws-verify-clean.sh
+
+.PHONY: tf-check
+tf-check: ## terraform fmt and validate, tflint, trivy config (the CI "Ops" checks)
+	terraform fmt -check -recursive deploy/terraform
+	terraform -chdir=$(TF_DIR) init -backend=false -input=false
+	terraform -chdir=$(TF_DIR) validate
+	cd deploy/terraform && tflint --init && tflint --recursive
+	trivy config --exit-code 1 --severity HIGH,CRITICAL deploy/terraform
+
+.PHONY: obs-up
+obs-up: init ## Start Prometheus (localhost:9090) and Grafana (localhost:3001) next to the stack
+	$(COMPOSE) --profile obs up --detach prometheus grafana
+
+PROMTOOL = docker run --rm --entrypoint /bin/promtool -v $(CURDIR)/deploy/observability/prometheus:/p:ro -w /p/tests prom/prometheus:v3.5.0
+
+.PHONY: obs-check
+obs-check: ## Check the Prometheus config and unit-test the alert rules (promtool, in Docker)
+	$(PROMTOOL) check config --syntax-only /p/prometheus.yml
+	$(PROMTOOL) check rules /p/rules/parallelf.yml
+	$(PROMTOOL) test rules /p/tests/parallelf_test.yml
+
+.PHONY: verify-obs
+verify-obs: ## Every service scraped, dashboards provisioned, and ServiceDown fires when pf-cloudd stops (run after obs-up)
+	@python3 scripts/dev/verify_obs.py
 
 .PHONY: verify-ai
 verify-ai: ## Investigate the verify-netguard incident, check every citation, approve the report (run after verify-netguard)
