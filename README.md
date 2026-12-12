@@ -6,9 +6,9 @@ ParallelF is a self-hosted platform that will combine a miniature cloud, a WireG
 
 [![ci](https://github.com/commonvtake/ParallelF/actions/workflows/ci.yml/badge.svg)](https://github.com/commonvtake/ParallelF/actions/workflows/ci.yml)
 
-## Status: Phase 4, ParallelF NetGuard
+## Status: Phase 5, ParallelF Security Lab
 
-The platform foundation, ParallelF Cloud, ParallelF VPN and ParallelF NetGuard are in place. The remaining subsystems are not built yet, and the dashboard says so on each of their pages.
+The platform foundation, ParallelF Cloud, ParallelF VPN, ParallelF NetGuard and the Security Lab are in place. The AI Investigator is not built yet, and the dashboard says so on its page.
 
 | Area | State |
 |---|---|
@@ -19,8 +19,9 @@ The platform foundation, ParallelF Cloud, ParallelF VPN and ParallelF NetGuard a
 | ParallelF Cloud: KVM VMs and Docker containers on a registered host, scheduling, quotas, NAT/isolated/lab networks, metrics, audit log ([guide](docs/cloud.md)) | Working on one host |
 | ParallelF VPN: WireGuard enrolment with device-side keys, step-up activation that expires in the kernel, default-deny policies, sub-second revocation ([guide](docs/vpn.md)) | Working on one gateway |
 | ParallelF NetGuard: Suricata on the VPN interface and Cloud bridges only, attribution to workloads and VPN devices, five detectors, alert triage, incidents with append-only evidence, signed discovery scopes ([guide](docs/netguard.md)) | Working on one sensor host |
-| Dashboard: Overview, Cloud, VPN, Network Monitoring and Settings | Working |
-| Dashboard: Security Lab, AI Investigator | Not implemented; labelled as such |
+| Security Lab: disposable environments that are READY only once the sensor has seen their egress attempts fail, five educational C targets with a mitigation matrix, experiments and findings carried to verified ([guide](docs/lab.md)) | Working; one profile (`isolated-vm`), Unity target deferred |
+| Dashboard: Overview, Cloud, VPN, Network Monitoring, Security Lab and Settings | Working |
+| Dashboard: AI Investigator | Not implemented; labelled as such |
 | Event bus (NATS JetStream), MFA policy, platform-wide audit log, observability stack | Not implemented; see the [roadmap](docs/architecture/10-roadmap-and-acceptance-criteria.md) |
 
 ## What runs locally
@@ -34,12 +35,16 @@ flowchart LR
     G --> C["pf-core<br/>Go"]
     G --> CL["pf-cloudd<br/>Go"]
     G --> A["pf-aid<br/>Python / FastAPI"]
-    C --> P[("PostgreSQL<br/>schemas core, cloud, vpn, netguard")]
+    C --> P[("PostgreSQL<br/>schemas core, cloud, vpn, netguard, lab")]
     G --> VP["pf-vpnd<br/>Go"]
     CL --> P
     VP --> P
     G --> NG["pf-netguardd<br/>Go"]
     NG --> P
+    G --> LB["pf-labd<br/>Go"]
+    LB --> P
+    LB -->|"lab networks only"| CL
+    LB -->|"isolation evidence"| NG
     N["pf-node-agent<br/>on the compute host"] -->|"desired-state sync"| CL
     N --> V["libvirt / KVM, Docker"]
     WA["pf-wg-agent<br/>on the gateway host"] -->|"long-poll sync"| VP
@@ -87,6 +92,13 @@ make ng-sensor-install  # the sensor under systemd (sudo)
 make verify-netguard    # IDS canaries, port scan, DNS anomaly, attribution, incident, signed scope
 ```
 
+With both in place, the Security Lab works ([Security Lab guide](docs/lab.md)):
+
+```sh
+make lab-targets        # educational targets: mitigation matrix and exploit-checks, no network
+make verify-lab         # an environment proven isolated, a finding carried to verified, teardown
+```
+
 Then open <http://localhost:3000> and sign in as `owner` (full access) or `viewer` (read-only). Their generated passwords are `PF_DEV_OWNER_PASSWORD` and `PF_DEV_VIEWER_PASSWORD` in `.env`.
 
 | URL | What |
@@ -97,7 +109,7 @@ Then open <http://localhost:3000> and sign in as `owner` (full access) or `viewe
 
 `make down` stops the stack and keeps its data; `make clean` also deletes the data. `make help` lists every task.
 
-The first `make up` downloads base images and builds seven images, which takes several minutes. All ports are published on `127.0.0.1` only.
+The first `make up` downloads base images and builds eight images, which takes several minutes. All ports are published on `127.0.0.1` only.
 
 ## Repository layout
 
@@ -113,6 +125,8 @@ The first `make up` downloads base images and builds seven images, which takes s
 | `services/vpn-agent/` | `pf-wg-agent` (Go, standard library only): runs on the gateway, drives WireGuard and nftables |
 | `services/netguard/` | `pf-netguardd` (Go): ingest, attribution, detectors, alerts, incidents, evidence, scopes, store and migrations |
 | `services/netguard-sensor/` | `pf-ng-sensor` (Go, standard library only): supervises Suricata, ships EVE events, runs signed discovery scopes |
+| `services/lab/` | `pf-labd` (Go): lab environments and their isolation proof, target catalogue, experiments, findings, store and migrations |
+| `lab/targets/` | Educational vulnerable programs with fixes, exploit-checks and the mitigation-matrix runner |
 | `services/gateway/` | `pf-gateway` (Go) |
 | `services/ai/` | `pf-aid` (Python, FastAPI) |
 | `python/pf_common/` | Shared Python package: settings, logging, authentication, FastAPI application factory |
