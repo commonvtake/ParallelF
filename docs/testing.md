@@ -87,4 +87,49 @@ the lockfiles).
 
 ## Results
 
-Filled in from CI; see the pull request for the run.
+From CI run 49025114719 on commit `af274d8` (pull request #9), every job
+green. Nothing here is from a local machine.
+
+| Check | Result |
+|---|---|
+| Integration tests | 81 passed in 6 min 12 s (73 before Phase 8; new: the 6 authorization-matrix tests and 2 identity tests) |
+| Authorization matrix | 89 routes; code and OpenAPI match both ways; 401 on every route without a token; owner, viewer, `parallelf-labd` and `parallelf-aid` each refused (403) exactly where the permission is missing |
+| Identity hardening | Not locked after 4 spaced failures, locked after the 5th, right password refused while locked, unlock restores it; a used refresh token is refused (`invalid_grant`) |
+| End-to-end (Playwright) | 20 passed in 47 s |
+| Subsystem checks | verify 23, cloud 13, VPN 11, NetGuard 14, lab 14, AI 9: all passed |
+| Load test | 3,001 requests at 50.0/s, 0 failures, p50 1.38 ms, p95 11.33 ms, p99 13.64 ms, max 20.03 ms (target p95 < 300 ms) |
+| Chaos: PostgreSQL restart | Writes resumed 1.0 s after PostgreSQL came back (1.5 s including the restart); 3 failed attempts retried; all 40 acknowledged projects and 8 VPN enrolments present exactly once; every audit chain valid |
+| Chaos: pf-cloudd SIGKILL | Struck with the VM's domain defined but not started; RUNNING 1 s after pf-cloudd restarted; exactly one libvirt domain |
+| Chaos: node agent restart | Struck at the same point; RUNNING 1 s later; exactly one libvirt domain |
+| Observability | 7 passed: ServiceDown fired 75 s after pf-cloudd stopped, resolved 20 s after it started; gateway p95 for `/core/me` 5 ms |
+| Restore drill | 5 passed: recovery 52 s (RTO target 1 h); audit chains cloud 71, vpn 44, network 29, lab 24, ai 9, none lost |
+| Listening sockets | 24 listening, 6 on a wildcard address, all expected: WireGuard (UDP 51820), libvirt's DHCP server, bound to its bridges, and the runner's own sshd |
+| Peak memory | Platform containers 950 MiB at peak (Keycloak 603, dashboard 100, Grafana 100, PostgreSQL 79, pf-aid 64, Prometheus 37, each Go service 9 to 12); the whole host 2,931 MiB at peak, including the VMs, over 142 samples |
+| Fuzzing | `FuzzParse` (EVE): 3.06 M executions in 45 s; `FuzzDomainDocument`: 125 k executions in 46 s; no failures |
+| Secret scan | gitleaks: 83 commits, no leaks; the seeded fake AWS key was caught |
+| Threat map | 25 threats: 16 verified, 6 partial, 2 adapted, 1 open; every reference resolves |
+
+Go statement coverage (total 55.5 %):
+
+| Package | Coverage | | Package | Coverage |
+|---|---|---|---|---|
+| services/node-agent | 68.9 % | | pkg/ids | 97.8 % |
+| services/lab | 64.8 % | | pkg/logging | 95.0 % |
+| services/cloud | 64.1 % | | pkg/authz | 93.9 % |
+| services/netguard | 59.7 % | | pkg/authn | 93.8 % |
+| services/vpn | 57.9 % | | pkg/metrics | 91.0 % |
+| services/core | 55.0 % | | pkg/ngsensor | 89.4 % |
+| services/vpn-agent | 51.3 % | | pkg/config | 87.3 % |
+| services/netguard-sensor | 36.0 % | | pkg/httpx | 85.3 % |
+| services/gateway | 15.8 % | | pkg/auditlog | 23.1 % |
+| | | | pkg/outbox | 0.0 % |
+
+`pkg/outbox` and `pkg/auditlog/pgaudit` have no package tests of their own;
+they are exercised through the services' PostgreSQL store tests, which
+count towards the services, not the packages. The gateway's proxying is
+covered by the integration tests rather than unit tests.
+
+What was found: the first run of the authorization matrix failed for both
+service accounts on `GET /system/status`. The route table had recorded that
+route as open to any signed-in caller, but the gateway requires
+`system.status.read`; the table now reads the gateway's own registrations.
