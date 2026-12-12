@@ -1,0 +1,136 @@
+{{- if .Values.networkPolicy.enabled }}
+{{- $root := . -}}
+{{- $mon := .Values.networkPolicy.monitoringNamespaceLabel -}}
+# Default deny: no pod accepts or opens a connection that a policy below
+# does not name.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny
+  labels:
+    {{- include "pf.labels" . | nindent 4 }}
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+---
+# Egress: DNS, and connections to pods of this namespace (whose own ingress
+# policies decide who may connect).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: egress-dns-and-namespace
+  labels:
+    {{- include "pf.labels" . | nindent 4 }}
+spec:
+  podSelector: {}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: kube-system }
+      ports:
+        - { protocol: UDP, port: 53 }
+        - { protocol: TCP, port: 53 }
+    - to:
+        - podSelector: {}
+{{- if .Values.ai.anthropicEgress }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: ai-model-provider-egress
+  labels:
+    {{- include "pf.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels: { app.kubernetes.io/name: ai }
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - ipBlock: { cidr: 0.0.0.0/0, except: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16] }
+      ports:
+        - { protocol: TCP, port: 443 }
+{{- end }}
+---
+# PostgreSQL: only pods labelled as its clients.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: postgres-clients
+  labels:
+    {{- include "pf.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels: { app.kubernetes.io/name: postgres }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: { parallelf.io/postgres-client: "true" }
+      ports:
+        - { protocol: TCP, port: 5432 }
+---
+# Entry points: browsers and host agents reach these (the node firewall
+# limits who reaches the node at all).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: entry-points
+  labels:
+    {{- include "pf.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchExpressions:
+      - { key: app.kubernetes.io/name, operator: In, values: [gateway, dashboard, keycloak] }
+  policyTypes: [Ingress]
+  ingress:
+    - ports:
+        - { protocol: TCP, port: 8000 }
+        - { protocol: TCP, port: 3000 }
+        - { protocol: TCP, port: 8080 }
+{{- range $name, $svc := include "pf.services" . | fromYaml }}
+{{- if ne $name "gateway" }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $name }}-ingress
+  labels:
+    {{- include "pf.labels" $root | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels: { app.kubernetes.io/name: {{ $name }} }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchExpressions:
+              - { key: app.kubernetes.io/name, operator: In, values: {{ toJson $svc.ingressFrom }} }
+      ports:
+        - { protocol: TCP, port: {{ $svc.port }} }
+    {{- if $svc.agentPort }}
+    - ports:
+        - { protocol: TCP, port: {{ $svc.agentPort }} }
+    {{- end }}
+{{- end }}
+{{- end }}
+---
+# /metrics for Prometheus in a namespace labelled {{ $mon }}=true.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: metrics-scrape
+  labels:
+    {{- include "pf.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels: { app.kubernetes.io/part-of: parallelf }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels: { {{ $mon }}: "true" }
+      ports:
+        - { protocol: TCP, port: 9100 }
+        - { protocol: TCP, port: 9006 }
+{{- end }}

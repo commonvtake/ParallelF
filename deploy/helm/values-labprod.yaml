@@ -1,0 +1,17 @@
+# lab-prod (pf-node1, single-node k3s). Everything is a NodePort bound by
+# the node's firewall to the WireGuard interface only (docs/deployment.md):
+# the LAN sees UDP 51820 and nothing else.
+image:
+  registry: ghcr.io/commonvtake/parallelf
+  tag: ""        # the chart's appVersion
+publicUrls:
+  dashboard: http://10.255.0.1:30000
+  keycloak: http://10.255.0.1:30080
+expose:
+  gateway: { type: NodePort, nodePort: 30800 }
+  dashboard: { type: NodePort, nodePort: 30000 }
+  keycloak: { type: NodePort, nodePort: 30080 }
+  agents: { type: NodePort, cloudNodePort: 30102, vpnNodePort: 30103, netguardNodePort: 30104 }
+backup:
+  enabled: true
+  recipient: ""  # age1... from `make backup-key`

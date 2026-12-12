@@ -76,6 +76,36 @@ jobs:
           print("dashboards:", ", ".join(sorted(uids)))
           PY
 
+  kubernetes:
+    name: Kubernetes (Helm chart on k3s, restricted pods, NetworkPolicy, backup)
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Create .env with generated secrets
+        run: make init
+
+      - uses: azure/setup-helm@v4
+
+      - name: Install k3s and age
+        run: |
+          sudo apt-get install -y --no-install-recommends age
+          curl -sfL https://get.k3s.io | INSTALL_K3S_CHANNEL=v1.33 sh -s - --write-kubeconfig-mode 644 --disable traefik
+          sudo k3s kubectl wait --for=condition=Ready node --all --timeout=120s
+          k3s --version
+
+      - name: Deploy the chart and check it
+        run: scripts/ci/k3s-e2e.sh
+
+      - name: Cluster state
+        if: failure()
+        run: |
+          export KUBECONFIG=/etc/rancher/k3s/k3s.yaml
+          kubectl -n parallelf get all,jobs,pvc,networkpolicy -o wide || true
+          kubectl -n parallelf get events --sort-by=.lastTimestamp | tail -60 || true
+          for p in $(kubectl -n parallelf get pods -o name); do echo "== $p"; kubectl -n parallelf logs "$p" --all-containers --tail=40 || true; done
+
   lab-targets:
     name: Lab targets (mitigation matrix and exploit-checks, no network)
     runs-on: ubuntu-latest
@@ -289,7 +319,7 @@ jobs:
   stack:
     name: Stack (Compose, compute host with KVM, integration and end-to-end tests)
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v6
 

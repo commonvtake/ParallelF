@@ -1,0 +1,133 @@
+{{- $root := . -}}
+{{- range $name, $svc := include "pf.services" . | fromYaml }}
+{{- $metricsPort := $svc.metricsPort | default 9100 }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "pf.labels" $root | nindent 4 }}
+    app.kubernetes.io/name: {{ $name }}
+spec:
+  replicas: 1
+  revisionHistoryLimit: 3
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: {{ $name }}
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: {{ $name }}
+        app.kubernetes.io/part-of: parallelf
+        parallelf.io/oidc-client: "true"
+        {{- if $svc.postgres }}
+        parallelf.io/postgres-client: "true"
+        {{- end }}
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "{{ $metricsPort }}"
+        prometheus.io/path: /metrics
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        {{- include "pf.podSecurity" ($svc.uid | default 65532) | nindent 8 }}
+      containers:
+        - name: {{ $name }}
+          image: {{ include "pf.image" (list $root ($svc.image | default $name)) }}
+          imagePullPolicy: {{ $root.Values.image.pullPolicy }}
+          securityContext:
+            {{- include "pf.containerSecurity" true | nindent 12 }}
+          env:
+            {{- include "pf.secretEnv" (list $root.Values.secretName ($svc.secretEnv | default list)) | nindent 12 }}
+            - name: PF_OIDC_ISSUER
+              value: {{ include "pf.issuer" $root | quote }}
+            - name: PF_OIDC_JWKS_URL
+              value: http://keycloak:8080/realms/parallelf/protocol/openid-connect/certs
+            - name: PF_OIDC_AUDIENCE
+              value: parallelf-api
+            - name: PF_LOG_LEVEL
+              value: {{ $root.Values.logLevel | quote }}
+            {{- if eq $name "ai" }}
+            - name: PF_AI_MODEL
+              value: {{ $root.Values.ai.model | quote }}
+            {{- end }}
+            {{- range $k, $v := $svc.env }}
+            - name: {{ $k }}
+              value: {{ $v | quote }}
+            {{- end }}
+          ports:
+            - { name: http, containerPort: {{ $svc.port }} }
+            {{- if $svc.agentPort }}
+            - { name: agent, containerPort: {{ $svc.agentPort }} }
+            {{- end }}
+            {{- if ne (int $metricsPort) (int $svc.port) }}
+            - { name: metrics, containerPort: {{ $metricsPort }} }
+            {{- end }}
+          readinessProbe:
+            httpGet: { path: /readyz, port: http }
+            periodSeconds: 5
+            failureThreshold: 3
+          livenessProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 10
+            failureThreshold: 6
+          startupProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 2
+            failureThreshold: 60
+          resources:
+            {{- toYaml $root.Values.resources.default | nindent 12 }}
+          {{- if eq $name "ai" }}
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+          {{- end }}
+      {{- if eq $name "ai" }}
+      volumes:
+        - name: tmp
+          emptyDir: { sizeLimit: 64Mi }
+      {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "pf.labels" $root | nindent 4 }}
+    app.kubernetes.io/name: {{ $name }}
+spec:
+  {{- if eq $name "gateway" }}
+  type: {{ $root.Values.expose.gateway.type }}
+  {{- end }}
+  selector:
+    app.kubernetes.io/name: {{ $name }}
+  ports:
+    - name: http
+      port: {{ $svc.port }}
+      targetPort: http
+      {{- if and (eq $name "gateway") $root.Values.expose.gateway.nodePort }}
+      nodePort: {{ $root.Values.expose.gateway.nodePort }}
+      {{- end }}
+{{- if $svc.agentPort }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}-agent
+  labels:
+    {{- include "pf.labels" $root | nindent 4 }}
+    app.kubernetes.io/name: {{ $name }}
+spec:
+  type: {{ $root.Values.expose.agents.type }}
+  selector:
+    app.kubernetes.io/name: {{ $name }}
+  ports:
+    - name: agent
+      port: {{ $svc.agentPort }}
+      targetPort: agent
+      {{- $np := index $root.Values.expose.agents (printf "%sNodePort" $name) }}
+      {{- if $np }}
+      nodePort: {{ $np }}
+      {{- end }}
+{{- end }}
+{{- end }}

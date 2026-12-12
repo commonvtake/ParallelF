@@ -196,6 +196,31 @@ restore: ## Restore BACKUP=backups/<timestamp> (needs PF_BACKUP_AGE_IDENTITY); s
 restore-drill: ## Back up, destroy the database volume, restore, and prove nothing was lost (destructive)
 	@python3 scripts/dev/restore_drill.py
 
+# --- Kubernetes (k3s, lab-prod) ------------------------------------------------
+K8S_NS ?= parallelf
+HELM_FILES = deploy/helm/parallelf/files
+
+.PHONY: helm-files
+helm-files: ## Copy migrations, the realm and the db-init script into the chart (generated, not committed)
+	@rm -rf $(HELM_FILES) && mkdir -p $(HELM_FILES)/init $(HELM_FILES)/realm
+	@for svc in core cloud vpn netguard lab ai; do mkdir -p $(HELM_FILES)/migrations/$$svc && cp services/$$svc/migrations/*.up.sql $(HELM_FILES)/migrations/$$svc/; done
+	@cp deploy/postgres/init/10-roles-and-schemas.sh $(HELM_FILES)/init/
+	@cp deploy/keycloak/realm/parallelf-realm.json $(HELM_FILES)/realm/
+	@echo "chart files refreshed in $(HELM_FILES)"
+
+.PHONY: k8s-namespace
+k8s-namespace: ## Create the namespace with Pod Security "restricted" enforced
+	kubectl create namespace $(K8S_NS) --dry-run=client -o yaml | kubectl apply -f -
+	kubectl label --overwrite namespace $(K8S_NS) pod-security.kubernetes.io/enforce=restricted pod-security.kubernetes.io/warn=restricted
+
+.PHONY: k8s-secret
+k8s-secret: ## Create or update the Secret parallelf-env from .env
+	kubectl -n $(K8S_NS) create secret generic parallelf-env --from-env-file=.env --dry-run=client -o yaml | kubectl apply -f -
+
+.PHONY: deploy-labprod
+deploy-labprod: helm-files k8s-namespace k8s-secret ## Install or upgrade the chart (VALUES=deploy/helm/values-labprod.yaml) and wait until ready
+	helm upgrade --install parallelf deploy/helm/parallelf -n $(K8S_NS) -f $(or $(VALUES),deploy/helm/values-labprod.yaml) --wait --timeout 10m
+
 .PHONY: obs-up
 obs-up: init ## Start Prometheus (localhost:9090) and Grafana (localhost:3001) next to the stack
 	$(COMPOSE) --profile obs up --detach prometheus grafana
