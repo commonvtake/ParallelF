@@ -72,7 +72,7 @@ jobs:
       - name: Secret scan (gitleaks, full history)
         run: |
           docker run --rm -v "$PWD:/repo" -w /repo ghcr.io/gitleaks/gitleaks:v8.30.0 \
-            git --redact --no-banner --verbose /repo
+            git --config /repo/.gitleaks.toml --redact --no-banner --verbose /repo
 
       # The scan above passing proves nothing unless it can fail: a freshly
       # generated fake AWS key (never committed) must be caught.
@@ -81,7 +81,8 @@ jobs:
           seeded=$(mktemp -d)
           key="AKIA$(head -c 64 /dev/urandom | base32 | tr -dc 'A-Z2-7' | head -c 16)"
           printf 'aws_access_key_id = %s\n' "$key" > "$seeded/leak.env"
-          if docker run --rm -v "$seeded:/scan" ghcr.io/gitleaks/gitleaks:v8.30.0 dir --no-banner /scan; then
+          if docker run --rm -v "$seeded:/scan" -v "$PWD/.gitleaks.toml:/cfg.toml:ro" \
+              ghcr.io/gitleaks/gitleaks:v8.30.0 dir --config /cfg.toml --no-banner /scan; then
             echo "::error::gitleaks did not catch a seeded AWS key"
             exit 1
           fi

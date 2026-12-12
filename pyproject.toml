@@ -54,7 +54,7 @@ ignore = [
 python_version = "3.12"
 strict = true
 warn_unreachable = true
-mypy_path = ["python/pf_common/src", "services/ai/src", "scripts/dev"]
+mypy_path = ["python/pf_common/src", "services/ai/src", "scripts/dev", "tests/integration"]
 explicit_package_bases = true
 files = ["python/pf_common/src", "services/ai/src", "tests/integration", "scripts/dev", "lab/targets"]
 

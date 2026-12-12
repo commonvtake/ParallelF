@@ -1,0 +1,19 @@
+# gitleaks configuration: the default rules, plus an allowlist of the exact
+# test fixtures that look like secrets but are not. Every entry is a literal
+# value, not a path, so a real secret added to the same files is still found.
+title = "ParallelF"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Test fixtures that are not secrets"
+regexTarget = "secret"
+regexes = [
+  # Public keys from the examples in the wg(8) manual page (public, by design).
+  '''^xTIBA5rboUvnH4htodjb6e697QjLERt1NAB4mZqp8Dg=$''',
+  '''^TrMvSoP4jYQlY6RIzBgbssQqY3vxI2Pi\+y71lOWWXX0=$''',
+  '''^gN65BkIKy1eCE9pP1wdc8ROUtkHLF2PfAqYdyYBz6EA=$''',
+  # Counting placeholders used as client secrets and join tokens in config tests.
+  '''^(0123456789abcdef)+(0123)?$''',
+]
