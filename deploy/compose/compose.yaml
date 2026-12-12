@@ -186,7 +186,7 @@ services:
   # database. The realm is re-imported from deploy/keycloak/realm on every
   # fresh container, so the file in the repository is the source of truth.
   keycloak:
-    image: quay.io/keycloak/keycloak:26.4
+    image: quay.io/keycloak/keycloak:26.8
     restart: unless-stopped
     command: ["start-dev", "--import-realm"]
     environment:
