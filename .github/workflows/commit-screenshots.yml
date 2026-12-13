@@ -1,0 +1,35 @@
+# Temporary workflow: copies the screenshots CI captured (artifact of run
+# 49042636766) into docs/images on this branch. Removed before merge.
+name: commit-screenshots
+
+on:
+  push:
+    branches: [feat/readme-screenshots]
+    paths: [.github/screenshots-trigger]
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  commit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: screenshots
+          path: docs/images
+          run-id: 49042636766
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Commit
+        run: |
+          ls -la docs/images
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A docs/images
+          git commit -m "docs: screenshots from CI run 49042636766"
+          git push
