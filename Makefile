@@ -359,6 +359,12 @@ load-test: ## k6: RATE (50) authenticated reads per second for DURATION (60s); f
 test-e2e: ## Browser end-to-end tests against the running stack
 	cd $(DASHBOARD) && pnpm exec playwright test
 
+.PHONY: screenshots
+screenshots: ## Capture README screenshots into docs/images (stack, compute node; Grafana needs obs-up). SHOTS=grafana for one
+	mkdir -p $(or $(SHOT_DIR),docs/images)
+	cd $(DASHBOARD) && PF_SCREENSHOT_DIR=$(abspath $(or $(SHOT_DIR),docs/images)) \
+	  pnpm exec playwright test screenshots $(if $(SHOTS),--grep "$(SHOTS)")
+
 .PHONY: setup
 setup: ## Install Python and dashboard dependencies for local development
 	uv sync --all-packages
