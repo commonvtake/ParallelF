@@ -21,24 +21,24 @@
     "gen:api": "openapi-typescript ../../api/openapi/parallelf.v1.yaml -o lib/api/schema.gen.ts"
   },
   "dependencies": {
-    "next": "^16.0.0",
-    "openid-client": "^6.3.0",
+    "next": "^16.5.2",
+    "openid-client": "^6.9.1",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },
   "devDependencies": {
-    "@playwright/test": "^1.50.0",
+    "@playwright/test": "^1.66.0",
     "@tailwindcss/postcss": "^4.0.0",
-    "@types/node": "^22.0.0",
-    "@types/react": "^19.0.0",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
     "@types/react-dom": "^19.0.0",
-    "eslint": "^9.0.0",
-    "eslint-config-next": "^16.0.0",
+    "eslint": "^10.17.0",
+    "eslint-config-next": "^16.5.2",
     "openapi-typescript": "^7.0.0",
-    "prettier": "^3.0.0",
+    "prettier": "^3.10.3",
     "tailwindcss": "^4.0.0",
-    "typescript": "^5.7.0",
-    "vitest": "^3.0.0"
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
   },
   "pnpm": {
     "onlyBuiltDependencies": [
