@@ -530,7 +530,7 @@ services:
 
   # --- Observability (profile "obs") -------------------------------------------
   prometheus:
-    image: prom/prometheus:v3.5.0
+    image: prom/prometheus:v3.17.0
     profiles: [obs]
     restart: unless-stopped
     command:
