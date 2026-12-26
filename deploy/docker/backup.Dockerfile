@@ -1,7 +1,7 @@
 # Backup job image for the Helm chart: pg_dump plus age.
 #
 #   docker build -f deploy/docker/backup.Dockerfile .
-FROM postgres:17-alpine
+FROM postgres:19-alpine
 # gosu (the base image's root-to-postgres switch) is never needed here and
 # was built with an old Go toolchain; the image scan flagged it.
 RUN apk add --no-cache age && rm -f /usr/local/bin/gosu
