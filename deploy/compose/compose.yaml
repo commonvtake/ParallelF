@@ -32,7 +32,7 @@ x-oidc-env: &oidc-env
 
 services:
   postgres:
-    image: postgres:17-alpine
+    image: postgres:19-alpine
     restart: unless-stopped
     environment:
       POSTGRES_DB: parallelf
@@ -53,7 +53,7 @@ services:
   # (idempotent), so a database created by an older version gains the roles
   # of services added since.
   db-init:
-    image: postgres:17-alpine
+    image: postgres:19-alpine
     restart: "no"
     depends_on:
       postgres:
